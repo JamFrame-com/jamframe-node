@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.2
 
 - `AiStatus.credits.oneTime`: true on the Free plan, whose AI credits are
   given once and don't renew at `periodEnd`.
