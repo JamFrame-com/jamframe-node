@@ -9,6 +9,7 @@ export type {
   GenerateCallOptions,
   GenerateDesignParams,
   RenderCallOptions,
+  RenderFileParams,
   RenderParams,
   WaitOptions,
   Ai,

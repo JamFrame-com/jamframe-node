@@ -17,8 +17,8 @@ export interface RecordedRequest {
 export interface CannedResponse {
   status?: number;
   body?: unknown;
-  /** Sent as-is instead of JSON. */
-  raw?: string;
+  /** Sent as-is instead of JSON (a Buffer for a binary body). */
+  raw?: string | Buffer;
   headers?: Record<string, string>;
   /** Wait before answering (ms). */
   delayMs?: number;
@@ -76,7 +76,7 @@ export async function startMockServer(): Promise<MockServer> {
         }
         const status = canned.status ?? 200;
         const headers: Record<string, string> = { ...canned.headers };
-        let payload = '';
+        let payload: string | Buffer = '';
         if (canned.raw !== undefined) payload = canned.raw;
         else if (canned.body !== undefined) {
           payload = JSON.stringify(canned.body);

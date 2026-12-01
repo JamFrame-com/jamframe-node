@@ -33,6 +33,7 @@ export function job(overrides: Partial<RenderJob> = {}): RenderJob {
     progress: 0,
     format: 'mp4',
     templateId: 'tpl_1',
+    tag: null,
     createdAt: '2026-11-09T12:36:24.161Z',
     startedAt: null,
     finishedAt: null,

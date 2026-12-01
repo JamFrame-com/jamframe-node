@@ -213,27 +213,81 @@ export interface SubtitleCue {
   start: number;
   end: number;
   text: string;
+  /**
+   * When each word of `text` is spoken, in order, one entry per word (seconds
+   * on the video's timeline). Optional: without it the cue's time is shared
+   * out by word length.
+   */
+  words?: { start: number; end: number }[];
 }
 
-/** A value for one modification key (`null` clears it; cues only for `subtitles`). */
+/**
+ * A value for one modification key (`null` clears it; cues only for
+ * `subtitles`, which also takes SRT or WebVTT text, a file or recording URL,
+ * or `"auto"`).
+ */
 export type ModificationValue = string | number | boolean | null | SubtitleCue[];
 
 /**
- * Keys: `title`, `page2@title`, `title.color`, `page2@title.color`, `audio`,
- * `audio.volume`, `subtitles`, `subtitles.style.<field>`.
+ * Keys: `title`, `page2@title`, `title.color`, `page2@title.color`,
+ * `page.backgroundColor`, `audio`, `audio.volume`, `page2@audio`,
+ * `subtitles` (`"auto"` makes them from the video's sound),
+ * `subtitles.style.<field>`.
  */
 export type Modifications = Record<string, ModificationValue>;
 
-export type RenderFormat = 'png' | 'jpeg' | 'jpg' | 'webp' | 'pdf' | 'mp4';
-export type OutputFormat = 'png' | 'jpeg' | 'webp' | 'pdf' | 'mp4';
+export type RenderFormat = 'png' | 'jpeg' | 'jpg' | 'webp' | 'pdf' | 'mp4' | 'webm' | 'gif';
+export type OutputFormat = 'png' | 'jpeg' | 'webp' | 'pdf' | 'mp4' | 'webm' | 'gif';
+
+/** A transition between pages of a video (`none`: hard cuts). */
+export type TransitionType =
+  | 'none'
+  | 'fade'
+  | 'fadeBlack'
+  | 'fadeWhite'
+  | 'blur'
+  | 'slideLeft'
+  | 'slideRight'
+  | 'slideUp'
+  | 'slideDown'
+  | 'whip'
+  | 'stack'
+  | 'wipe'
+  | 'wipeLeft'
+  | 'wipeUp'
+  | 'diagonal'
+  | 'split'
+  | 'circle'
+  | 'zoom'
+  | 'zoomOut'
+  | 'spin'
+  | 'flip';
+
+/** PDF only: the document information PDF readers show, and the paper size. */
+export interface PdfOptions {
+  title?: string;
+  author?: string;
+  subject?: string;
+  /** 1 to 20 keywords, written as one list. */
+  keywords?: string[];
+  /**
+   * The paper size: how many of the design's pixels make one inch, 48 to 960
+   * (default 96). A 2480×3508 design with `dpi: 300` prints as A4.
+   */
+  dpi?: number;
+}
 
 export interface RenderOptions {
-  /** `url` (default) stores the files; `base64` returns the bytes inline (sync images and PDFs only). */
-  type?: 'url' | 'base64';
+  /**
+   * `url` (default) stores the files; `base64` returns the bytes inline
+   * (sync images and PDFs only); `file` answers with the file itself: use
+   * `renderFile()` for it.
+   */
+  type?: 'url' | 'base64' | 'file';
   format?: RenderFormat;
   /** 1 to 3: pixel density for images. */
   scale?: number;
-  /** 1 to 100, for jpeg and webp. */
+  /** 1 to 100, for jpeg, webp and videos (for gif: the number of colours). */
   quality?: number;
   /** Pages to render, from 1 (all when omitted; at most 20 per request). */
   includePages?: number[];
@@ -242,10 +296,30 @@ export interface RenderOptions {
    * `instagram-story`, …), `"WIDTHxHEIGHT"` or `original`.
    */
   size?: string;
-  /** Smart Resize: several sizes in one sync call (not with size, mp4, async or base64). */
+  /** Smart Resize: several sizes in one sync call (not with size, a video, async, base64 or file). */
   sizes?: string[];
-  /** MP4 only: also store the subtitles as an `.srt` or `.vtt` file. */
+  /** `mp4` and `webm` only: also store the subtitles as an `.srt` or `.vtt` file. */
   subtitles?: 'srt' | 'vtt';
+  /** Videos only: frames a second, 1 to 30 (default 30; `gif`: 15). */
+  frameRate?: number;
+  /** Videos only: how long the video lasts, in seconds (the pages are stretched or shortened to fit). */
+  length?: number;
+  /** Videos only: render only the part of the video from this second on. */
+  from?: number;
+  /** Videos only: end the part at this second (default: the end). */
+  to?: number;
+  /** Videos only: one video per page (`content` is a list, `durations` each one's length). */
+  splitPages?: boolean;
+  /**
+   * Videos only: this transition between every page instead of the
+   * template's own. A type (0.5 s), `{ type, duration }` (0.1 to 2 s), or
+   * `none` for hard cuts.
+   */
+  transition?: TransitionType | { type: TransitionType; duration?: number };
+  /** A name for the files (cleaned into a safe ASCII name; the answer's `name`). */
+  name?: string;
+  /** PDF only: title, author, subject, keywords and the paper size (`dpi`). */
+  pdf?: PdfOptions;
   /**
    * **Experimental**, PDF only: convert the colours to CMYK for print with an
    * ICC profile (`true` uses `fogra39`). The options and output may still change.
@@ -281,14 +355,23 @@ export interface RenderRequest {
   response?: RenderOptions;
   /** Run as a render job and answer 202 at once. */
   async?: boolean;
-  /** Render jobs only (async or mp4): POSTed `{ event, job }` when the job ends. */
+  /** Render jobs only (async or a video): POSTed `{ event, job }` when the job ends. */
   webhookUrl?: string;
-  /** Seconds the file links work: 300 (default) to 604800 (7 days). Not with `base64`. */
+  /** Render jobs only (async or a video): your own text (up to 1024 characters), returned as the job's `tag`. */
+  tag?: string;
+  /** Seconds the file links work: 300 (default) to 604800 (7 days). Not with `base64` or `file`. */
   expiresIn?: number;
   /** Translate every text layer into `lang` with AI (AI credits; cached per text and language). */
   translate?: boolean;
-  /** The language for `translate`: a BCP 47 tag such as `es`, `fr`, `pt-BR`. */
+  /**
+   * The design's language, a BCP 47 tag such as `es`, `fr`, `pt-BR`. On its
+   * own it costs nothing and changes no text (uppercase, line breaks and
+   * letter shapes follow the language); with `translate`, the language to
+   * translate into.
+   */
   lang?: string;
+  /** With `translate` only: what the design is about (up to 300 characters), e.g. `real estate listing`. */
+  translateNote?: string;
   /** How AI layers and translation behave: `fail` (default) or `fallback` to the saved text and image. */
   ai?: { onError?: 'fail' | 'fallback' };
 }
@@ -325,11 +408,15 @@ export interface RenderResult {
   credits: number;
   renderId: string;
   responseTime: number;
-  /** MP4 only: length in seconds. */
+  /** Videos only: length in seconds (with `splitPages`, all the videos together). */
   duration?: number;
-  /** MP4 with `response.subtitles`: the subtitle file's URL. */
+  /** Videos with `splitPages` only: each video's length in seconds, in the order of `urls`. */
+  durations?: number[];
+  /** With `response.name` only: the files' cleaned name, without the extension. */
+  name?: string;
+  /** Videos with `response.subtitles`: the subtitle file's URL. */
   subtitles?: string;
-  /** Templates with AI layers, or `translate`: AI credits charged (0 when cached). */
+  /** Templates with AI layers, `translate` or automatic subtitles: AI credits charged (0 when cached). */
   aiCredits?: number;
 }
 
@@ -340,13 +427,37 @@ export interface RenderOutput {
   warnings: string[];
 }
 
+/**
+ * What `renderFile()` returns: the file's bytes and the render's facts from
+ * the `X-Render-*` headers.
+ */
+export interface RenderFile {
+  /** The file itself. */
+  data: Buffer;
+  /** `image/png`, `image/jpeg`, `image/webp` or `application/pdf`. */
+  contentType: string;
+  /** From `Content-Disposition`: `response.name` (cleaned) or the render id, with the extension. */
+  fileName: string | null;
+  renderId: string;
+  credits: number;
+  /** The template pages rendered. */
+  pages: number[];
+  /** Server-side render time in milliseconds. */
+  durationMs: number;
+  /** Renders with AI only: AI credits charged. */
+  aiCredits?: number;
+  /** Non-fatal problems (at most 5, each cut to 200 characters). */
+  warnings: string[];
+}
+
 /** The 202 answer of a render that runs as a job. */
 export interface RenderJobAccepted {
   jobId: string;
   status: 'queued' | 'running';
 }
 
-export type RenderJobStatus = 'queued' | 'running' | 'succeeded' | 'failed';
+/** `succeeded`, `failed` and `canceled` are final. */
+export type RenderJobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled';
 
 export interface RenderJob {
   id: string;
@@ -355,6 +466,8 @@ export interface RenderJob {
   progress: number;
   format: OutputFormat;
   templateId: string | null;
+  /** The `tag` sent with the render request, or `null`. */
+  tag: string | null;
   createdAt: string;
   startedAt: string | null;
   finishedAt: string | null;
@@ -368,9 +481,18 @@ export interface SucceededRenderJob extends RenderJob {
   result: RenderResult;
 }
 
-/** Body POSTed to a render request's `webhookUrl` (unsigned). */
+export interface RenderJobPage {
+  jobs: RenderJob[];
+  pagination: Pagination;
+}
+
+export interface ListRenderJobsParams extends PageParams {
+  status?: RenderJobStatus;
+}
+
+/** Body POSTed to a render request's `webhookUrl` (unsigned). `render.canceled`: canceled before it started. */
 export interface RenderJobCallback {
-  event: 'render.completed' | 'render.failed';
+  event: 'render.completed' | 'render.failed' | 'render.canceled';
   job: RenderJob;
 }
 
@@ -585,7 +707,9 @@ export type SocialPostAccount =
 export interface SocialPostInput {
   templateId?: string;
   modifications?: Modifications;
-  response?: Pick<RenderOptions, 'format' | 'scale' | 'quality' | 'includePages'>;
+  response?: Pick<RenderOptions, 'scale' | 'quality' | 'includePages'> & {
+    format?: 'png' | 'jpeg' | 'jpg' | 'webp' | 'pdf' | 'mp4';
+  };
   renderId?: string;
   mediaUrls?: string[];
   accounts?: SocialPostAccount[];
@@ -977,7 +1101,7 @@ export interface WorkflowDefinition {
     templateId: string;
     /** Template parameter → value with `{{Column}}` placeholders. */
     mapping?: Record<string, string>;
-    format?: OutputFormat;
+    format?: 'png' | 'jpeg' | 'webp' | 'pdf' | 'mp4';
     scale?: number;
     quality?: number;
     includePages?: number[];

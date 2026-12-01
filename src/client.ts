@@ -1,5 +1,11 @@
 import { BaseClient, paginate, type ClientOptions, type RequestOptions } from './core.js';
-import { DesignJobFailedError, RenderJobFailedError, SDKError, WaitTimeoutError } from './errors.js';
+import {
+  DesignJobFailedError,
+  RenderJobCanceledError,
+  RenderJobFailedError,
+  SDKError,
+  WaitTimeoutError,
+} from './errors.js';
 import type {
   AiStatus,
   AuthResult,
@@ -12,13 +18,17 @@ import type {
   DesignPage,
   FileInput,
   ListDesignsParams,
+  ListRenderJobsParams,
   ListRendersParams,
   ListSocialPostsParams,
   PageParams,
   RemoveBackgroundInput,
+  RenderFile,
   RenderItem,
   RenderJob,
   RenderJobAccepted,
+  RenderJobPage,
+  RenderOptions,
   RenderOutput,
   RenderPage,
   RenderRequest,
@@ -78,8 +88,17 @@ export interface GenerateCallOptions extends RequestOptions {
 /** A render request without `async` (the method decides). */
 export type RenderParams = Omit<RenderRequest, 'async'>;
 
+/**
+ * A render request for `renderFile()`: one image or a PDF, answered at once
+ * as the file. `response.type` is set to `file`; the job-only fields, links
+ * and `sizes` don't apply.
+ */
+export type RenderFileParams = Omit<RenderRequest, 'async' | 'webhookUrl' | 'tag' | 'expiresIn' | 'response'> & {
+  response?: Omit<RenderOptions, 'type' | 'sizes'>;
+};
+
 export interface RenderCallOptions extends RequestOptions {
-  /** If the API hands back a job (an MP4 still rendering after 90 s): how long to wait for it. */
+  /** If the API hands back a job (a video still rendering after 90 s): how long to wait for it. */
   waitTimeoutMs?: number;
   pollIntervalMs?: number;
   onProgress?: (job: RenderJob) => void;
@@ -127,13 +146,17 @@ export class Client extends BaseClient {
   }
 
   /**
-   * `POST /render`, synchronously. Images and PDFs answer at once. An MP4
+   * `POST /render`, synchronously. Images and PDFs answer at once. A video
    * waits up to 90 s on the server; if it's still rendering then, the API
    * hands back a job and this method polls it until it's done, so you always
    * get the files. Costs 1 credit per image or PDF page, 1 per video second.
    */
   async render(params: RenderParams, options: RenderCallOptions = {}): Promise<RenderOutput> {
     const { async: _async, ...body } = params as RenderRequest;
+    if (body.response?.type === 'file') {
+      // The answer would be the file, not JSON, after the credits were spent.
+      throw new SDKError('response.type "file" answers with the file itself: use renderFile() instead');
+    }
     const res = await this.request<{ data: RenderResult | RenderJobAccepted; warnings?: string[] }>('POST', '/render', {
       body,
       idempotent: false,
@@ -152,6 +175,35 @@ export class Client extends BaseClient {
     return { data: res.data.data as RenderResult, warnings: res.data.warnings ?? [] };
   }
 
+  /**
+   * `POST /render` with `response.type: "file"`: renders one image or a PDF
+   * and returns the file's bytes, with the render's facts from the
+   * `X-Render-*` headers. Nothing is stored. A render that makes more than
+   * one image is a `BadRequestError` (pick a page with `includePages`, or
+   * render a PDF), and so are videos. Costs the same as `render()`.
+   *
+   * ```ts
+   * const file = await client.renderFile({ templateId, response: { format: 'pdf', name: 'invoice-1042' } });
+   * await writeFile(file.fileName ?? 'render.pdf', file.data);
+   * ```
+   */
+  async renderFile(params: RenderFileParams, options?: RequestOptions): Promise<RenderFile> {
+    const { async: _async, ...rest } = params as RenderFileParams & { async?: unknown };
+    const res = await this.requestBytes('POST', '/render', {
+      body: { ...rest, response: { ...rest.response, type: 'file' } },
+      headers: { Accept: '*/*' },
+      idempotent: false,
+      options,
+    });
+    const contentType = res.headers.get('content-type') ?? 'application/octet-stream';
+    if (res.status !== 200 || /^application\/(problem\+)?json/i.test(contentType)) {
+      throw new SDKError(
+        `Expected a file from POST /render, got HTTP ${res.status} (${contentType}): ${res.data.toString('utf8', 0, 200)}`,
+      );
+    }
+    return fileFromResponse(res.data, contentType, res.headers);
+  }
+
   /** `POST /render` with `"async": true`: queues a render job and returns its id at once. */
   async renderAsync(params: RenderParams, options?: RequestOptions): Promise<RenderJobAccepted> {
     const res = await this.request<{ data: RenderJobAccepted | RenderResult }>('POST', '/render', {
@@ -166,8 +218,9 @@ export class Client extends BaseClient {
 
   /**
    * Queues a render job (`"async": true`) and polls it with backoff until it
-   * succeeds. Throws `RenderJobFailedError` if it fails (no credits charged)
-   * and `WaitTimeoutError` if it takes longer than `timeoutMs`.
+   * succeeds. Throws `RenderJobFailedError` if it fails and
+   * `RenderJobCanceledError` if it's canceled (no credits charged either
+   * way), and `WaitTimeoutError` if it takes longer than `timeoutMs`.
    */
   async renderAndWait(params: RenderParams, options: WaitOptions & RequestOptions = {}): Promise<SucceededRenderJob> {
     const { jobId } = await this.renderAsync(params, options);
@@ -177,6 +230,84 @@ export class Client extends BaseClient {
 
 abstract class Resource {
   constructor(protected readonly client: Client) {}
+}
+
+/** A number header, or `undefined` when it's missing or not a number. */
+function numberHeader(headers: Headers, name: string): number | undefined {
+  const raw = headers.get(name);
+  if (raw === null || raw.trim() === '') return undefined;
+  const value = Number(raw);
+  return Number.isFinite(value) ? value : undefined;
+}
+
+/** The file name in a `Content-Disposition` header (`filename*=UTF-8''…` first, then `filename`). */
+function contentDispositionFileName(header: string | null): string | null {
+  if (!header) return null;
+  const extended = /filename\*\s*=\s*([^']*)'[^']*'([^;]+)/i.exec(header);
+  if (extended?.[2]) {
+    try {
+      return decodeURIComponent(extended[2].trim());
+    } catch {
+      // Not valid percent-encoding: fall back to the plain parameter.
+    }
+  }
+  const plain = /filename\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;]+))/i.exec(header);
+  const name = plain?.[1] !== undefined ? plain[1].replace(/\\(.)/g, '$1') : plain?.[2]?.trim();
+  return name ? name : null;
+}
+
+/** `RenderFile` from a `response.type: "file"` answer: the bytes and the `X-Render-*` headers. */
+function fileFromResponse(data: Buffer, contentType: string, headers: Headers): RenderFile {
+  const pages = (headers.get('x-render-pages') ?? '')
+    .split(',')
+    .map((page) => Number(page.trim()))
+    .filter((page) => Number.isInteger(page) && page > 0);
+  let warnings: string[] = [];
+  const rawWarnings = headers.get('x-render-warnings');
+  if (rawWarnings) {
+    try {
+      const parsed: unknown = JSON.parse(rawWarnings);
+      warnings = Array.isArray(parsed) ? parsed.map(String) : [String(parsed)];
+    } catch {
+      warnings = [rawWarnings];
+    }
+  }
+  const aiCredits = numberHeader(headers, 'x-render-ai-credits');
+  return {
+    data,
+    contentType,
+    fileName: contentDispositionFileName(headers.get('content-disposition')),
+    renderId: headers.get('x-render-id') ?? '',
+    credits: numberHeader(headers, 'x-render-credits') ?? 0,
+    pages,
+    durationMs: numberHeader(headers, 'x-render-ms') ?? 0,
+    ...(aiCredits !== undefined ? { aiCredits } : {}),
+    warnings,
+  };
+}
+
+/**
+ * Whether a render job is done waiting for: `false` while it's `queued` or
+ * `running`, `true` once it `succeeded`. Throws on every other status, so an
+ * unknown one never keeps the wait going.
+ */
+function renderJobDone(job: RenderJob): boolean {
+  switch (job.status) {
+    case 'queued':
+    case 'running':
+      return false;
+    case 'succeeded':
+      if (!job.result) throw new SDKError(`Render job ${job.id} succeeded without a result`);
+      return true;
+    case 'failed':
+      throw new RenderJobFailedError(job);
+    case 'canceled':
+      throw new RenderJobCanceledError(job);
+    default:
+      throw new SDKError(
+        `Render job ${job.id} has the status "${String(job.status)}", which this version of the SDK doesn't know. Update the jamframe package.`,
+      );
+  }
 }
 
 /**
@@ -345,30 +476,46 @@ export class Renders extends Resource {
   }
 }
 
-/** Render jobs: MP4 renders and `async` renders. */
+/** Render jobs: videos and `async` renders. */
 export class RenderJobs extends Resource {
+  /** `GET /render-jobs`: one page, newest first. `status` keeps the jobs with that status. */
+  async list(params: ListRenderJobsParams = {}, options?: RequestOptions): Promise<RenderJobPage> {
+    const { status, cursor, limit } = params;
+    return (await this.client.request<RenderJobPage>('GET', '/render-jobs', { query: { status, cursor, limit }, options }))
+      .data;
+  }
+
+  /** Every job across pages: `for await (const job of client.renderJobs.iterate({ status: 'running' }))`. */
+  iterate(params: Omit<ListRenderJobsParams, 'cursor'> = {}, options?: RequestOptions): AsyncGenerator<RenderJob> {
+    return paginate((cursor) => this.list({ ...params, cursor }, options), (page) => page.jobs);
+  }
+
   /** `GET /render-jobs/{id}`. */
   async get(id: string, options?: RequestOptions): Promise<RenderJob> {
     return (await this.client.request<{ job: RenderJob }>('GET', `/render-jobs/${enc(id)}`, { options })).data.job;
   }
 
   /**
-   * Polls a job until it succeeds: first after `pollIntervalMs` (1 s), then
-   * ×1.5 each time, at most 5 s apart. Throws `RenderJobFailedError` when it
-   * fails and `WaitTimeoutError` after `timeoutMs` (10 minutes).
+   * `POST /render-jobs/{id}/cancel`: cancels a job that is still `queued`
+   * and returns it, now `canceled`. Nothing is rendered or charged. A job
+   * that already started or ended is a `ConflictError`.
+   */
+  async cancel(id: string, options?: RequestOptions): Promise<RenderJob> {
+    return (
+      await this.client.request<{ job: RenderJob }>('POST', `/render-jobs/${enc(id)}/cancel`, { idempotent: false, options })
+    ).data.job;
+  }
+
+  /**
+   * Polls a job while it's `queued` or `running`: first after
+   * `pollIntervalMs` (1 s), then ×1.5 each time, at most 5 s apart. Returns
+   * it once it `succeeded`. Throws `RenderJobFailedError` when it fails,
+   * `RenderJobCanceledError` when it was canceled, an `SDKError` for a
+   * status this SDK doesn't know, and `WaitTimeoutError` after `timeoutMs`
+   * (10 minutes).
    */
   async wait(id: string, options: WaitOptions & RequestOptions = {}): Promise<SucceededRenderJob> {
-    const job = await poll(
-      this.client,
-      id,
-      'Render job',
-      (requestOptions) => this.get(id, requestOptions),
-      (job) => {
-        if (job.status === 'failed') throw new RenderJobFailedError(job);
-        return job.status === 'succeeded' && !!job.result;
-      },
-      options,
-    );
+    const job = await poll(this.client, id, 'Render job', (requestOptions) => this.get(id, requestOptions), renderJobDone, options);
     return job as SucceededRenderJob;
   }
 }

@@ -81,9 +81,11 @@ describe('the SDK matches the API spec', () => {
   describe('fields', () => {
     const cases: [string, string[]][] = [
       // requests
-      ['RenderRequest', fieldsOf<T.RenderRequest>()(['templateId', 'modifications', 'response', 'async', 'webhookUrl', 'expiresIn', 'translate', 'lang', 'ai'])],
+      ['RenderRequest', fieldsOf<T.RenderRequest>()(['templateId', 'modifications', 'response', 'async', 'webhookUrl', 'tag', 'expiresIn', 'translate', 'lang', 'translateNote', 'ai'])],
       ['RenderRequest.ai', fieldsOf<Opt<T.RenderRequest['ai']>>()(['onError'])],
-      ['RenderOptions', fieldsOf<T.RenderOptions>()(['type', 'format', 'scale', 'quality', 'includePages', 'size', 'sizes', 'subtitles', 'cmyk', 'compress'])],
+      ['RenderOptions', fieldsOf<T.RenderOptions>()(['type', 'format', 'scale', 'quality', 'includePages', 'size', 'sizes', 'subtitles', 'frameRate', 'length', 'from', 'to', 'splitPages', 'transition', 'name', 'pdf', 'cmyk', 'compress'])],
+      ['RenderOptions.transition', fieldsOf<Exclude<Opt<T.RenderOptions['transition']>, string>>()(['type', 'duration'])],
+      ['RenderOptions.pdf', fieldsOf<T.PdfOptions>()(['title', 'author', 'subject', 'keywords', 'dpi'])],
       ['SignedUrlRequest', fieldsOf<T.SignedUrlRequest>()(['templateId', 'modifications', 'response', 'expiresIn', 'cacheSeconds'])],
       ['SignedUrlRequest.response', fieldsOf<Opt<T.SignedUrlRequest['response']>>()(['format', 'scale', 'quality', 'includePages', 'size'])],
       ['SocialPostInput', fieldsOf<T.SocialPostInput>()(['templateId', 'modifications', 'response', 'renderId', 'mediaUrls', 'accounts', 'caption', 'captions', 'options', 'scheduledAt', 'timezone', 'draft'])],
@@ -118,9 +120,9 @@ describe('the SDK matches the API spec', () => {
       ['DesignGenerateJob', fieldsOf<T.DesignGenerateJob>()(['jobId', 'status', 'design', 'message', 'changes', 'creditsCharged', 'mock', 'error', 'createdAt', 'finishedAt'])],
       ['DesignGenerateJob.design', fieldsOf<T.GeneratedDesign>()(['id', 'name', 'orientation', 'pages', 'animated', 'createdAt', 'updatedAt', 'parameters', 'sizes', 'editorUrl'])],
       ['DesignGenerateCallback', fieldsOf<T.DesignGenerateCallback>()(['event', 'job'])],
-      ['RenderResult', fieldsOf<T.RenderResult>()(['content', 'urls', 'expiresAt', 'permanentUrls', 'type', 'format', 'pages', 'credits', 'renderId', 'responseTime', 'duration', 'subtitles', 'aiCredits'])],
+      ['RenderResult', fieldsOf<T.RenderResult>()(['content', 'urls', 'expiresAt', 'permanentUrls', 'type', 'format', 'pages', 'credits', 'renderId', 'responseTime', 'duration', 'durations', 'name', 'subtitles', 'aiCredits'])],
       ['SizedContent', fieldsOf<T.SizedContent>()(['size', 'name', 'width', 'height', 'pages', 'url', 'urls'])],
-      ['RenderJob', fieldsOf<T.RenderJob>()(['id', 'status', 'progress', 'format', 'templateId', 'createdAt', 'startedAt', 'finishedAt', 'result', 'error', 'warnings'])],
+      ['RenderJob', fieldsOf<T.RenderJob>()(['id', 'status', 'progress', 'format', 'templateId', 'tag', 'createdAt', 'startedAt', 'finishedAt', 'result', 'error', 'warnings'])],
       ['RenderJobCallback', fieldsOf<T.RenderJobCallback>()(['event', 'job'])],
       ['RenderItem', fieldsOf<T.RenderItem>()(['id', 'createdAt', 'designId', 'designName', 'source', 'format', 'pages', 'credits', 'status', 'durationMs', 'outputs', 'error', 'cached', 'filesExpireAt', 'filesDeleted'])],
       ['RenderOutputFile', fieldsOf<T.RenderOutputFile>()(['url', 'page', 'expiresAt', 'permanentUrl'])],
@@ -148,7 +150,8 @@ describe('the SDK matches the API spec', () => {
       ['BackgroundRemoval', fieldsOf<T.BackgroundRemoval>()(['url', 'width', 'height', 'method', 'model', 'scaled', 'creditsCharged', 'asset'])],
       ['BrandAsset', fieldsOf<T.BrandAsset>()(['id', 'kind', 'name', 'url', 'mimeType', 'size', 'createdAt', 'tags', 'meta'])],
       ['Transcription', fieldsOf<T.Transcription>()(['language', 'duration', 'text', 'cues', 'srt', 'vtt', 'words', 'creditsCharged', 'model', 'mock'])],
-      ['SubtitleCue', fieldsOf<T.SubtitleCue>()(['start', 'end', 'text'])],
+      ['SubtitleCue', fieldsOf<T.SubtitleCue>()(['start', 'end', 'text', 'words'])],
+      ['SubtitleCue.words', fieldsOf<Opt<T.SubtitleCue['words']>[number]>()(['start', 'end'])],
       ['WebhookSubscription', fieldsOf<T.WebhookSubscription>()(['id', 'url', 'events', 'status', 'secretTail', 'failureCount', 'lastFiredAt', 'createdAt', 'updatedAt'])],
       ['Workflow', fieldsOf<T.Workflow>()(['id', 'name', 'description', 'status', 'definition', 'steps', 'problems', 'trigger', 'nextRunAt', 'lastRunAt', 'lastRun', 'webhookUrl', 'createdAt', 'updatedAt'])],
       ['WorkflowSecret', fieldsOf<T.WorkflowSecret>()(['set', 'tail'])],
@@ -167,16 +170,21 @@ describe('the SDK matches the API spec', () => {
       ['SocialPlatform', membersOf<T.SocialPlatform>()(['instagram', 'facebook', 'linkedin', 'linkedin_page', 'x', 'tiktok', 'youtube', 'pinterest', 'bluesky', 'buffer'])],
       ['WebhookEventType', membersOf<T.WebhookEventType>()(['design.created', 'design.updated', 'design.deleted', 'render.completed', 'render.failed', 'social.post.published', 'social.post.failed', 'workflow.run.completed', 'workflow.run.failed'])],
       ['WebhookSubscription.status', membersOf<T.WebhookSubscription['status']>()(['active', 'suspended', 'revoked'])],
-      ['RenderOptions.format', membersOf<T.RenderFormat>()(['png', 'jpeg', 'jpg', 'webp', 'pdf', 'mp4'])],
-      ['RenderResult.format', membersOf<T.OutputFormat>()(['png', 'jpeg', 'webp', 'pdf', 'mp4'])],
+      ['RenderOptions.type', membersOf<Opt<T.RenderOptions['type']>>()(['url', 'base64', 'file'])],
+      ['RenderOptions.format', membersOf<T.RenderFormat>()(['png', 'jpeg', 'jpg', 'webp', 'pdf', 'mp4', 'webm', 'gif'])],
+      ['RenderOptions.transition', membersOf<T.TransitionType>()(['none', 'fade', 'fadeBlack', 'fadeWhite', 'blur', 'slideLeft', 'slideRight', 'slideUp', 'slideDown', 'whip', 'stack', 'wipe', 'wipeLeft', 'wipeUp', 'diagonal', 'split', 'circle', 'zoom', 'zoomOut', 'spin', 'flip'])],
+      ['RenderResult.type', membersOf<T.RenderResult['type']>()(['url', 'base64'])],
+      ['RenderResult.format', membersOf<T.OutputFormat>()(['png', 'jpeg', 'webp', 'pdf', 'mp4', 'webm', 'gif'])],
       ['RenderOptions.cmyk.profile', membersOf<T.CmykProfile>()(['fogra39', 'fogra51', 'fogra52', 'fogra47', 'fogra29', 'fogra40', 'fogra45', 'ifra26', 'gracol2013', 'gracol2013-uncoated', 'swop2013', 'japan2011', 'gracol2006'])],
       ['RenderOptions.compress.preset', membersOf<Opt<Exclude<T.RenderOptions['compress'], boolean | undefined>['preset']>>()(['ebook', 'screen', 'printer', 'prepress'])],
-      ['RenderJob.status', membersOf<T.RenderJobStatus>()(['queued', 'running', 'succeeded', 'failed'])],
+      ['RenderJob.status', membersOf<T.RenderJobStatus>()(['queued', 'running', 'succeeded', 'failed', 'canceled'])],
+      ['RenderJobCallback.event', membersOf<T.RenderJobCallback['event']>()(['render.completed', 'render.failed', 'render.canceled'])],
       ['RenderItem.source', membersOf<T.RenderItem['source']>()(['api', 'editor', 'signed-url', 'dynamic-url', 'form', 'workflow', 'shopify', 'webflow'])],
       ['TemplateParameter.type', membersOf<T.TemplateParameterType>()(['text', 'image', 'qr', 'shape', 'video', 'audio', 'subtitles', 'variable'])],
       ['DesignGenerateJob.status', membersOf<T.DesignGenerateJob['status']>()(['running', 'succeeded', 'failed'])],
       ['SocialPost.status', membersOf<T.SocialPostStatus>()(['draft', 'scheduled', 'queued', 'rendering', 'publishing', 'published', 'partial', 'failed', 'canceled'])],
       ['SocialPostTarget.status', membersOf<T.SocialTargetStatus>()(['draft', 'queued', 'rendering', 'publishing', 'published', 'failed', 'canceled'])],
+      ['SocialPostInput.response.format', membersOf<Opt<Opt<T.SocialPostInput['response']>['format']>>()(['png', 'jpeg', 'jpg', 'webp', 'pdf', 'mp4'])],
       ['SocialPostInput.options.buffer.mode', membersOf<Opt<T.BufferPostOptions['mode']>>()(['queue', 'next', 'now', 'draft'])],
       ['SocialPostInput.options.tiktok.privacyLevel', membersOf<Opt<T.TikTokPostOptions['privacyLevel']>>()(['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'FOLLOWER_OF_CREATOR', 'SELF_ONLY'])],
       ['SocialMetricName', membersOf<T.SocialMetricName>()(['impressions', 'reach', 'likes', 'comments', 'shares', 'saves', 'clicks', 'engagement'])],
@@ -187,6 +195,7 @@ describe('the SDK matches the API spec', () => {
       ['WorkflowRun.status', membersOf<T.WorkflowRunStatus>()(['queued', 'running', 'succeeded', 'partial', 'failed', 'canceled'])],
       ['WorkflowRun.trigger', membersOf<T.WorkflowRun['trigger']>()(['manual', 'schedule', 'webhook', 'new_rows', 'api', 'mcp'])],
       ['WorkflowRunRow.status', membersOf<T.WorkflowRunRow['status']>()(['pending', 'running', 'succeeded', 'partial', 'failed', 'skipped'])],
+      ['WorkflowDefinition.action.format', membersOf<Opt<T.WorkflowDefinition['action']['format']>>()(['png', 'jpeg', 'webp', 'pdf', 'mp4'])],
       ['WorkflowDefinition.trigger.kind', membersOf<T.WorkflowDefinition['trigger']['kind']>()(['manual', 'schedule', 'webhook', 'new_rows'])],
       ['WorkflowDefinition.source.kind', membersOf<T.WorkflowDefinition['source']['kind']>()(['google_sheets', 'file_url', 'airtable', 'notion', 'drive_folder', 'webhook'])],
       ['WorkflowDefinition.deliver.kind', membersOf<Opt<T.WorkflowDefinition['deliver']>[number]['kind']>()(['url', 'webhook', 'slack', 'social', 'sheets_writeback', 'notion_update', 'drive_upload', 's3_upload'])],
@@ -197,6 +206,13 @@ describe('the SDK matches the API spec', () => {
 
     it('WEBHOOK_EVENT_TYPES lists every event', () => {
       assert.deepEqual([...WEBHOOK_EVENT_TYPES].sort(), enumAt('WebhookEventType'));
+    });
+
+    it('GET /render-jobs ?status takes every job status', () => {
+      const param = (spec.paths['/render-jobs'].get.parameters as Schema[]).find((p) => p.name === 'status');
+      assert.ok(param, 'no status parameter on GET /render-jobs');
+      const sdk = membersOf<Opt<T.ListRenderJobsParams['status']>>()(['queued', 'running', 'succeeded', 'failed', 'canceled']);
+      assert.deepEqual(sdk, [...param.schema.enum].sort());
     });
   });
 
@@ -218,7 +234,9 @@ describe('the SDK matches the API spec', () => {
     const CALLS: Record<string, (c: Client) => Promise<unknown>> = {
       'POST /auth': (c) => c.whoami(),
       'POST /render': (c) => c.render({ templateId: 't' }),
+      'GET /render-jobs': (c) => c.renderJobs.list(),
       'GET /render-jobs/{id}': (c) => c.renderJobs.get('j'),
+      'POST /render-jobs/{id}/cancel': (c) => c.renderJobs.cancel('j'),
       'GET /renders': (c) => c.renders.list(),
       'GET /renders/{id}': (c) => c.renders.get('r'),
       'DELETE /renders/{id}/files': (c) => c.renders.deleteFiles('r'),

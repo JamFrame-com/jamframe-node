@@ -51,6 +51,8 @@ export interface RequestSpec {
   body?: unknown;
   /** A multipart upload, sent instead of a JSON `body`. */
   form?: FormData;
+  /** Headers for this request only (e.g. `Accept`). */
+  headers?: Record<string, string>;
   /** Safe to repeat after a 5xx or a network error (GET, DELETE, and side-effect-free POSTs). */
   idempotent?: boolean;
   options?: RequestOptions | undefined;
@@ -154,11 +156,36 @@ export class BaseClient {
    * methods use it; it's public for endpoints this version doesn't wrap yet.
    */
   async request<T>(method: string, path: string, spec: RequestSpec = {}): Promise<RawResponse<T>> {
+    const { response, text } = await this.perform(method, path, spec, false);
+    const parsed = parseBody(text);
+    if (typeof parsed === 'string') {
+      throw new SDKError(`Expected JSON from ${method} ${path}, got: ${parsed.slice(0, 200)}`);
+    }
+    return { status: response.status, data: parsed as T, headers: response.headers };
+  }
+
+  /**
+   * Like `request`, but a 2xx answer's body comes back as bytes, unparsed
+   * (`renderFile`). Error answers are still JSON and throw the same errors,
+   * with the same retries and timeouts.
+   */
+  protected async requestBytes(method: string, path: string, spec: RequestSpec = {}): Promise<RawResponse<Buffer>> {
+    const { response, bytes } = await this.perform(method, path, spec, true);
+    return { status: response.status, data: bytes ?? Buffer.alloc(0), headers: response.headers };
+  }
+
+  /** The request with its retries: a 2xx answer's body (as text, or bytes when `binary`), else the mapped error. */
+  private async perform(
+    method: string,
+    path: string,
+    spec: RequestSpec,
+    binary: boolean,
+  ): Promise<{ response: Response; text: string; bytes?: Buffer }> {
     const url = new URL(this.baseUrl + path);
     for (const [key, value] of Object.entries(spec.query ?? {})) {
       if (value !== undefined && value !== null && value !== '') url.searchParams.set(key, String(value));
     }
-    const headers: Record<string, string> = { ...this.headers, Authorization: `Bearer ${this.apiKey}` };
+    const headers: Record<string, string> = { ...this.headers, ...spec.headers, Authorization: `Bearer ${this.apiKey}` };
     let body: string | FormData | undefined;
     if (spec.form) {
       // fetch sets the multipart Content-Type with its boundary.
@@ -174,10 +201,9 @@ export class BaseClient {
 
     for (let attempt = 0; ; attempt++) {
       const canRetry = attempt < maxRetries;
-      let response: Response;
-      let text: string;
+      let answer: { response: Response; text: string; bytes?: Buffer };
       try {
-        ({ response, text } = await this.send(url, { method, headers, body }, timeoutMs, signal));
+        answer = await this.send(url, { method, headers, body }, timeoutMs, signal, binary);
       } catch (err) {
         if (signal?.aborted) throw signal.reason ?? err;
         if (canRetry && idempotent && err instanceof APIConnectionError) {
@@ -186,23 +212,10 @@ export class BaseClient {
         }
         throw err;
       }
+      const { response, text } = answer;
+      if (response.ok) return answer;
 
-      let parsed: unknown = undefined;
-      if (text) {
-        try {
-          parsed = JSON.parse(text);
-        } catch {
-          parsed = text;
-        }
-      }
-      if (response.ok) {
-        if (typeof parsed === 'string') {
-          throw new SDKError(`Expected JSON from ${method} ${path}, got: ${parsed.slice(0, 200)}`);
-        }
-        return { status: response.status, data: parsed as T, headers: response.headers };
-      }
-
-      const error = errorForStatus(response.status, parsed, response.headers);
+      const error = errorForStatus(response.status, parseBody(text), response.headers);
       if (canRetry && error instanceof RateLimitError) {
         // The rate limiter answers before any handler runs, so even a render
         // can be sent again: nothing happened the first time.
@@ -224,7 +237,8 @@ export class BaseClient {
     init: { method: string; headers: Record<string, string>; body: string | FormData | undefined },
     timeoutMs: number,
     signal: AbortSignal | undefined,
-  ): Promise<{ response: Response; text: string }> {
+    binary: boolean,
+  ): Promise<{ response: Response; text: string; bytes?: Buffer }> {
     if (signal?.aborted) throw signal.reason;
     const controller = new AbortController();
     let timedOut = false;
@@ -236,6 +250,8 @@ export class BaseClient {
     signal?.addEventListener('abort', onAbort, { once: true });
     try {
       const response = await this.fetchImpl(url, { ...init, signal: controller.signal });
+      // Only a successful binary answer is read as bytes: errors are JSON.
+      if (binary && response.ok) return { response, text: '', bytes: Buffer.from(await response.arrayBuffer()) };
       const text = await response.text();
       return { response, text };
     } catch (err) {
@@ -251,6 +267,16 @@ export class BaseClient {
       clearTimeout(timer);
       signal?.removeEventListener('abort', onAbort);
     }
+  }
+}
+
+/** JSON when it parses, else the text itself; `undefined` for an empty body. */
+function parseBody(text: string): unknown {
+  if (!text) return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
   }
 }
 

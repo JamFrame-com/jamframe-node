@@ -12,6 +12,31 @@
   long as the file is kept.
 - Workflows: a `notion` source (rows from a Notion database) and a
   `notion_update` step that writes each render back to its Notion row.
+- Videos: the formats `webm` and `gif`, and the response options
+  `frameRate`, `length`, `from`, `to`, `splitPages` and `transition` (one
+  transition between every page, or `none`). `quality` now works for videos
+  too. With `splitPages`, the answer's `durations` gives each video's length.
+  Subtitle cues can carry `words` (`{ start, end }` for each word), and
+  `subtitles: "auto"` makes the subtitles from the video's own sound.
+- File names and PDF info: `response.name` names the files (the answer's
+  `name` is the cleaned name). `response.pdf` sets a PDF's `title`,
+  `author`, `subject` and `keywords`, and `dpi` sets its paper size.
+- `renderFile()`: renders one image or a PDF and returns the file itself
+  (`response.type: "file"`): the bytes as a `Buffer`, the content type, the
+  file name, and the render's id, credits, pages, time, AI credits and
+  warnings from the `X-Render-*` headers. `render()` now refuses
+  `response.type: "file"` before sending, and points to `renderFile()`.
+- Render jobs: `renderJobs.list()` and `iterate()` (`GET /render-jobs`, with
+  a `status` filter), and `renderJobs.cancel(id)` for a job that is still
+  queued. A job has a `tag` (your own text, sent with the render request;
+  `null` when none) and can end `canceled`. The `webhookUrl` callback can be
+  `render.canceled`.
+- `renderJobs.wait()` and `renderAndWait()` keep polling only while a job is
+  `queued` or `running`. A canceled job throws the new
+  `RenderJobCanceledError`; a status this version doesn't know throws an
+  `SDKError` at once, instead of waiting until the timeout.
+- `lang` works on its own (free: uppercase and line breaks follow the
+  language), and `translateNote` tells `translate` what the design is about.
 
 ## 0.1.1
 

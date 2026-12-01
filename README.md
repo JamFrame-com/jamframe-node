@@ -1,7 +1,7 @@
 # jamframe (Node.js / TypeScript)
 
 The Node.js and TypeScript client for the [JamFrame](https://jamframe.com)
-API: render your templates to images, carousels, PDFs and MP4 videos, design
+API: render your templates to images, carousels, PDFs and videos, design
 new templates with AI, run workflows, post to social accounts and read their
 analytics, and verify webhooks.
 
@@ -124,8 +124,16 @@ const sized = await client.render({ templateId, response: { format: 'png', sizes
 sized.data.content; // [{ size: 'original', width, height, url }, { size: 'story', … }, …]
 sized.data.urls;    // every file's link in one list
 
+// Name the files, and give a PDF its title, author and keywords.
+await client.render({
+  templateId,
+  response: { format: 'pdf', name: 'Invoice 1042', pdf: { title: 'Invoice 1042', author: 'Acme Ltd', keywords: ['invoice'] } },
+});
+
 // Translate every text layer with AI (AI credits; cached per text and language).
-await client.render({ templateId, translate: true, lang: 'es', ai: { onError: 'fallback' } });
+await client.render({ templateId, translate: true, lang: 'es', translateNote: 'real estate listing', ai: { onError: 'fallback' } });
+// `lang` on its own is free: it changes no text, but uppercase and line breaks follow the language.
+await client.render({ templateId, lang: 'tr' });
 
 // Any content shape, flattened to a list of URLs.
 import { fileUrls } from 'jamframe';
@@ -142,6 +150,26 @@ converts the colours to CMYK for print, and `response.compress` (`true`, or
 `{ preset: 'printer' }`) makes the file smaller. Their options and output may
 still change.
 
+### The file itself
+
+`renderFile()` gives you the file's bytes instead of a link. Nothing is
+stored. It works for one image or one PDF.
+
+```ts
+import { writeFile } from 'node:fs/promises';
+
+const file = await client.renderFile({ templateId, response: { format: 'pdf', name: 'invoice-1042' } });
+await writeFile(file.fileName ?? 'render.pdf', file.data); // file.data is a Buffer
+file.contentType; // 'application/pdf'
+file.fileName;    // 'invoice-1042.pdf' (without a name: the render id)
+file.renderId, file.credits, file.pages, file.durationMs, file.warnings;
+```
+
+A render that would make more than one image is a `BadRequestError`: pick
+one page with `includePages`, or render a PDF. Videos can't be sent this way.
+`response.pdf.dpi` sets a PDF's paper size: a 2480×3508 design with
+`dpi: 300` prints as A4.
+
 ### Videos and render jobs
 
 ```ts
@@ -154,11 +182,17 @@ const video = await client.render(
 video.data.content;  // the MP4 URL
 video.data.duration; // seconds
 
+// Also 'webm' and 'gif'. Optional: frameRate, quality, length, from / to,
+// splitPages (one video per page: content is a list, durations each length)
+// and transition (one transition between every page, or 'none').
+await client.render({ templateId, response: { format: 'gif', splitPages: true, length: 3, transition: 'fade' } });
+
 // Queue it and get the job id at once …
 const { jobId } = await client.renderAsync({
   templateId,
   response: { format: 'mp4', subtitles: 'vtt' },
   webhookUrl: 'https://hooks.example.com/render-done', // optional callback when it ends
+  tag: 'order-1042', // optional: your own text, returned as the job's tag
 });
 
 // … poll it yourself …
@@ -175,6 +209,39 @@ const finished = await client.renderAndWait({ templateId, response: { format: 'p
 A failed job throws `RenderJobFailedError` (`.code`, `.message`, `.job`; it
 cost nothing). Waiting longer than `timeoutMs` throws `WaitTimeoutError`
 (`.jobId`, `.lastJob`); the job keeps running and can be waited on again.
+
+#### Tag a job
+
+Send `tag` (up to 1,024 characters, such as your order id) with a render job.
+It comes back as `job.tag` in `renderJobs.get()`, in the job list, in the
+`webhookUrl` callback and in `render.*` webhook events. It's `null` when you
+didn't send one. Only render jobs take it (`async`, or a video): a
+synchronous image or PDF render with a `tag` is a `BadRequestError`.
+
+#### List jobs
+
+```ts
+// One page, newest first. Filter by status: queued, running, succeeded, failed or canceled.
+const { jobs, pagination } = await client.renderJobs.list({ status: 'queued', limit: 50 });
+
+// Every job, page after page.
+for await (const job of client.renderJobs.iterate({ status: 'failed' })) console.log(job.id, job.tag, job.error);
+```
+
+#### Cancel a job
+
+```ts
+const canceled = await client.renderJobs.cancel(jobId); // canceled.status === 'canceled'
+```
+
+You can cancel a job only while it's `queued`. Nothing is rendered and
+nothing is charged. A job that already started or ended throws a
+`ConflictError`. The `webhookUrl` callback gets `render.canceled`; webhook
+subscriptions get no event.
+
+Waiting on a canceled job (`renderJobs.wait()`, `renderAndWait()`) throws
+`RenderJobCanceledError` (`.job`). A status this SDK version doesn't know
+throws an `SDKError` at once, so a wait never hangs on it.
 
 The `webhookUrl` callback is not signed: treat it as a hint and fetch the
 job with your key, or subscribe to the signed `render.completed` and
@@ -363,7 +430,7 @@ Every API error is an `APIError` with `status`, `code` (the envelope's
 | 5xx | `InternalServerError` | `INTERNAL`, `AI_BAD_OUTPUT`, `AI_UPSTREAM_ERROR`, `AI_UNAVAILABLE`, `VIDEO_UNAVAILABLE`, `AI_TIMEOUT` (an error body that isn't JSON gives `HTTP_<status>`) |
 
 Others: `APIConnectionError` (no answer), `APITimeoutError` (a subclass:
-over `timeoutMs`), `RenderJobFailedError`, `DesignJobFailedError`,
+over `timeoutMs`), `RenderJobFailedError`, `RenderJobCanceledError`, `DesignJobFailedError`,
 `WaitTimeoutError`, `WebhookSignatureError`. All extend `SDKError`.
 
 ```ts

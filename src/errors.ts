@@ -55,7 +55,7 @@ export class PermissionDeniedError extends APIError {
 export class NotFoundError extends APIError {
   override name = 'NotFoundError';
 }
-/** 409: e.g. canceling a post that already went out. */
+/** 409: e.g. canceling a post that already went out, or a render job that already started. */
 export class ConflictError extends APIError {
   override name = 'ConflictError';
 }
@@ -106,6 +106,16 @@ export class RenderJobFailedError extends SDKError {
     super(job.error?.message ?? `Render job ${job.id} failed`);
     this.job = job;
     this.code = job.error?.error ?? 'INTERNAL';
+  }
+}
+
+/** A render job was canceled before it started (`renderJobs.cancel()`). Nothing was rendered or charged. */
+export class RenderJobCanceledError extends SDKError {
+  override name = 'RenderJobCanceledError';
+  readonly job: RenderJob;
+  constructor(job: RenderJob) {
+    super('The render job was canceled. No credits were charged.');
+    this.job = job;
   }
 }
 
