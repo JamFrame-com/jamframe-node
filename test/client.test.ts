@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, afterEach, before, describe, it } from 'node:test';
-import { BRAND, Client, NotFoundError, JamFrame, SDKError, VERSION, fileUrls, normalizeBaseUrl } from '../src/index.js';
+import { BRAND, Client, NotFoundError, JamFrame, SDKError, VERSION, fileUrls, normalizeBaseUrl, type StorageConnection } from '../src/index.js';
 import { design, designDetail, post } from './fixtures.js';
 import { startMockServer, type MockServer } from './mock-server.js';
 
@@ -147,6 +147,53 @@ describe('renders log', () => {
   it('turns a 404 into a NotFoundError', async () => {
     server.on('GET', '/renders/nope', { status: 404, body: { error: 'NOT_FOUND', message: 'Render nope not found in this workspace' } });
     await assert.rejects(client.renders.get('nope'), NotFoundError);
+  });
+});
+
+describe('storage connections', () => {
+  const s3: StorageConnection = {
+    id: 'sc_1',
+    name: 'Invoices bucket',
+    provider: 's3',
+    folder: 'invoices',
+    bucket: 'acme-invoices',
+    region: 'eu-west-1',
+    accessKeyId: 'AKIAIOSFODNN7EXAMPLE',
+    secretTail: 'KEY1',
+    createdAt: '2026-12-01T09:00:00.000Z',
+    lastUsedAt: null,
+  };
+  const drive: StorageConnection = {
+    id: 'sc 2',
+    name: 'Team Drive',
+    provider: 'google_drive',
+    folder: 'JamFrame renders',
+    googleAccount: { id: 'wc_1', email: 'team@example.com', status: 'active' },
+    createdAt: '2026-12-01T09:05:00.000Z',
+    lastUsedAt: '2026-12-01T09:12:31.000Z',
+  };
+
+  it('lists every connection (unwrapped)', async () => {
+    server.on('GET', '/storage-connections', { body: { connections: [s3, drive] } });
+    const connections = await client.storageConnections.list();
+    assert.deepEqual(connections, [s3, drive]);
+    assert.equal(last().method, 'GET');
+    assert.equal(last().path, '/v1/storage-connections');
+  });
+
+  it('gets one connection (unwrapped) and encodes the id', async () => {
+    server.on('GET', '/storage-connections/sc%202', { body: { connection: drive } });
+    const connection = await client.storageConnections.get('sc 2');
+    assert.equal(connection.provider, 'google_drive');
+    assert.equal(connection.googleAccount?.email, 'team@example.com');
+    assert.equal(last().path, '/v1/storage-connections/sc%202');
+  });
+
+  it('turns a 404 into a NotFoundError', async () => {
+    server.on('GET', '/storage-connections/nope', { status: 404, body: { error: 'NOT_FOUND', message: 'Storage connection nope not found in this workspace' } });
+    const e = await client.storageConnections.get('nope').catch((x) => x);
+    assert.ok(e instanceof NotFoundError);
+    assert.equal(e.message, 'Storage connection nope not found in this workspace');
   });
 });
 

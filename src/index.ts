@@ -22,6 +22,7 @@ export type {
   SocialAccounts,
   SocialAnalytics,
   SocialPosts,
+  StorageConnections,
   Webhooks,
   WebhookSubscriptions,
   Workflows,

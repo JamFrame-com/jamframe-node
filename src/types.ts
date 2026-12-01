@@ -277,6 +277,25 @@ export interface PdfOptions {
   dpi?: number;
 }
 
+/**
+ * `response.storage`: also save the files to your own S3 or R2 bucket, Azure
+ * Blob Storage container or Google Drive folder. Each file is saved as
+ * `<folder>/<file name>` (`response.name`, or the render's file id). An
+ * unknown connection is a `BadRequestError` before anything renders; a failed
+ * upload never fails the render (the answer's `storage.status` is `failed`,
+ * with a warning).
+ */
+export interface StorageOptions {
+  /** The storage connection's id (`storageConnections.list()`), up to 64 characters. */
+  connection: string;
+  /**
+   * The folder, up to 200 characters: a path in the bucket or container
+   * (`invoices/2026`; `""` for the top), or a Drive folder name or link.
+   * Without it, the connection's own folder.
+   */
+  folder?: string;
+}
+
 export interface RenderOptions {
   /**
    * `url` (default) stores the files; `base64` returns the bytes inline
@@ -320,6 +339,12 @@ export interface RenderOptions {
   name?: string;
   /** PDF only: title, author, subject, keywords and the paper size (`dpi`). */
   pdf?: PdfOptions;
+  /**
+   * Also save the files to your own storage (a storage connection from the
+   * app's Storage page). Works with every `type`, with `sizes` and with
+   * render jobs. The answer's `storage` says what was saved where.
+   */
+  storage?: StorageOptions;
   /**
    * **Experimental**, PDF only: convert the colours to CMYK for print with an
    * ICC profile (`true` uses `fogra39`). The options and output may still change.
@@ -418,6 +443,33 @@ export interface RenderResult {
   subtitles?: string;
   /** Templates with AI layers, `translate` or automatic subtitles: AI credits charged (0 when cached). */
   aiCredits?: number;
+  /** With `response.storage` only: what was saved to your own storage, or why not. */
+  storage?: StorageResult;
+}
+
+/** Where a storage connection saves files. */
+export type StorageProvider = 's3' | 'r2' | 'azure' | 'google_drive';
+
+/**
+ * With `response.storage`: what was saved to your own storage. A failed
+ * upload is `status: "failed"` with the reason in `error`; the render itself
+ * succeeded and the files still have their usual links.
+ */
+export interface StorageResult {
+  /** The storage connection's id. */
+  connection: string;
+  /** `null` when the connection was deleted. */
+  provider: StorageProvider | null;
+  status: 'succeeded' | 'failed';
+  /**
+   * Each saved file's path in the bucket or container (or the Drive folder
+   * and name), and a link to see it (the AWS console, the Cloudflare
+   * dashboard, the blob's address in Azure, or the file in Drive). When
+   * `failed`, the files saved before the failure.
+   */
+  files: { path: string; url: string | null }[];
+  /** When `failed`: what went wrong. */
+  error?: string;
 }
 
 /** What `render()` returns: the API's 200 body, with `warnings` always present. */
@@ -549,6 +601,43 @@ export interface ListRendersParams extends PageParams {
   status?: 'succeeded' | 'failed';
   /** Only renders of this template. */
   designId?: string;
+}
+
+// ---------------------------------------------------------------- storage connections
+
+/**
+ * A place of your own where renders can also be saved (`response.storage`).
+ * Added, tested and deleted on the app's Storage page; the secret access key
+ * (or SAS token) is never returned. Which fields are set depends on `provider`.
+ */
+export interface StorageConnection {
+  id: string;
+  name: string;
+  provider: StorageProvider;
+  /** Where files go when a render names no folder. */
+  folder: string;
+  /** S3 and R2. */
+  bucket?: string;
+  /** S3. */
+  region?: string;
+  /** R2: the Cloudflare account. */
+  accountId?: string;
+  /** R2. */
+  jurisdiction?: 'default' | 'eu';
+  /** S3 and R2. */
+  accessKeyId?: string;
+  /** The secret access key's (or SAS token's) last 4 characters. */
+  secretTail?: string;
+  /** Azure: the storage account. */
+  accountName?: string;
+  /** Azure. */
+  container?: string;
+  /** Azure: when the SAS token stops working; replace it on the Storage page before then. */
+  sasExpiresAt?: string | null;
+  /** Google Drive: the Google account it saves with; `null` when that account was removed. */
+  googleAccount?: { id: string; email: string; status: string } | null;
+  createdAt: string;
+  lastUsedAt: string | null;
 }
 
 // ---------------------------------------------------------------- signed URLs

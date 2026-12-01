@@ -121,6 +121,16 @@ describe('retries', () => {
     assert.deepEqual(time.sleeps, [500, 1000]);
   });
 
+  it('retries a 5xx on the storage connection reads', async () => {
+    const { client } = makeClient();
+    const connection = { id: 'sc_1', name: 'Bucket', provider: 's3', folder: '', createdAt: '', lastUsedAt: null };
+    server.on('GET', '/storage-connections/sc_1', err(503, 'INTERNAL'), { body: { connection } });
+    assert.equal((await client.storageConnections.get('sc_1')).id, 'sc_1');
+    server.on('GET', '/storage-connections', err(502, 'INTERNAL'), { body: { connections: [connection] } });
+    assert.equal((await client.storageConnections.list()).length, 1);
+    assert.equal(server.requests.length, 4);
+  });
+
   it('applies jitter between half and the full delay', async () => {
     const { client, time } = makeClient({ random: () => 0 });
     server.on('GET', '/designs', err(503, 'INTERNAL'), designsPage);

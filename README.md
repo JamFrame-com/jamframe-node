@@ -247,6 +247,32 @@ The `webhookUrl` callback is not signed: treat it as a hint and fetch the
 job with your key, or subscribe to the signed `render.completed` and
 `render.failed` events instead (see [Webhooks](#webhooks)).
 
+### Save to your own storage
+
+`response.storage` also saves the files to your own S3 or R2 bucket, Azure
+Blob Storage container or Google Drive folder. Add the connection once on
+the app's **Storage** page, then name it in a render. The files still get
+their usual links.
+
+```ts
+const { data } = await client.render({
+  templateId,
+  response: { format: 'pdf', name: 'Invoice 1042', storage: { connection: 'sc4f1d0c3a9b2e7f6a1c5d8e09', folder: 'invoices/2026' } },
+});
+data.storage; // { connection, provider: 's3', status: 'succeeded', files: [{ path: 'invoices/2026/Invoice-1042.pdf', url }] }
+
+// Find the connection ids (the API never returns their secrets).
+const connections = await client.storageConnections.list(); // [{ id, name, provider, folder, … }]
+const connection = await client.storageConnections.get(connections[0]!.id);
+```
+
+Without `folder`, files go to the connection's own folder (`''` is the top
+of the bucket). It works with every response type, with `sizes`, with render
+jobs (`job.result.storage`) and with `renderFile()`. An unknown connection
+is a `BadRequestError` before anything renders. A failed upload never fails
+the render: `storage.status` is `failed`, `storage.error` says why, and
+`warnings` has a line about it (with `renderFile()`, only the warning).
+
 ## Render log
 
 ```ts

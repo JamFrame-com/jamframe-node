@@ -11,6 +11,7 @@ import {
   SDKError,
   WaitTimeoutError,
   type RenderJob,
+  type StorageResult,
 } from '../src/index.js';
 import { job, renderResult } from './fixtures.js';
 import { fakeTime, startMockServer, type MockServer } from './mock-server.js';
@@ -88,6 +89,40 @@ describe('render()', () => {
     assert.deepEqual(server.requests[0]!.body.modifications.subtitles[0].words, [{ start: 0, end: 0.5 }, { start: 0.6, end: 1.2 }]);
   });
 
+  it("sends response.storage and reads the answer's storage", async () => {
+    const { client } = makeClient();
+    const storage: StorageResult = {
+      connection: 'sc_1',
+      provider: 's3',
+      status: 'succeeded',
+      files: [{ path: 'invoices/2026/Invoice-1042.pdf', url: 'https://s3.console.aws.amazon.com/s3/object/acme-invoices?prefix=invoices%2F2026%2FInvoice-1042.pdf' }],
+    };
+    server.on('POST', '/render', { body: { data: { ...renderResult, format: 'pdf', name: 'Invoice-1042', storage } } });
+    const out = await client.render({
+      templateId: 't',
+      response: { format: 'pdf', name: 'Invoice 1042', storage: { connection: 'sc_1', folder: 'invoices/2026' } },
+    });
+    assert.deepEqual(out.data.storage, storage);
+    assert.deepEqual(server.requests[0]!.body.response, {
+      format: 'pdf',
+      name: 'Invoice 1042',
+      storage: { connection: 'sc_1', folder: 'invoices/2026' },
+    });
+  });
+
+  it('reads a failed upload: the render succeeded, storage says why, with a warning', async () => {
+    const { client } = makeClient();
+    const storage: StorageResult = { connection: 'sc_9', provider: null, status: 'failed', files: [], error: 'The storage connection was deleted' };
+    const warning = "response.storage: the files weren't saved to your storage: The storage connection was deleted. They are still in JamFrame.";
+    server.on('POST', '/render', { body: { data: { ...renderResult, content: ['u1', 'u2'], pages: [1, 2], storage }, warnings: [warning] } });
+    const out = await client.render({ templateId: 't', response: { storage: { connection: 'sc_9' } } });
+    assert.equal(out.data.storage?.status, 'failed');
+    assert.equal(out.data.storage?.provider, null);
+    assert.equal(out.data.storage?.error, 'The storage connection was deleted');
+    assert.deepEqual(out.warnings, [warning]);
+    assert.deepEqual(server.requests[0]!.body.response, { storage: { connection: 'sc_9' } });
+  });
+
   it('refuses response.type "file" without sending anything (use renderFile)', async () => {
     const { client } = makeClient();
     await assert.rejects(client.render({ templateId: 't', response: { type: 'file', format: 'png' } }), (e: unknown) => {
@@ -129,6 +164,17 @@ describe('renderAsync() and renderAndWait()', () => {
     server.on('POST', '/render', accepted);
     await client.renderAsync({ templateId: 't', tag: 'order-1042' });
     assert.equal(server.requests[0]!.body.tag, 'order-1042');
+  });
+
+  it("sends response.storage with the job and reads the result's storage", async () => {
+    const { client } = makeClient();
+    server.on('POST', '/render', accepted);
+    const storage: StorageResult = { connection: 'sc_1', provider: 'google_drive', status: 'succeeded', files: [{ path: 'JamFrame renders/Promo.mp4', url: 'https://drive.google.com/file/d/abc/view' }] };
+    server.on('GET', '/render-jobs/job_1', { body: { job: { ...succeeded, result: { ...succeeded.result!, storage } } } });
+    const done = await client.renderAndWait({ templateId: 't', response: { format: 'mp4', name: 'Promo', storage: { connection: 'sc_1' } } });
+    assert.deepEqual(done.result.storage, storage);
+    assert.deepEqual(server.requests[0]!.body.response, { format: 'mp4', name: 'Promo', storage: { connection: 'sc_1' } });
+    assert.equal(server.requests[0]!.body.async, true);
   });
 
   it('complains if the API does not hand back a job', async () => {
@@ -337,6 +383,23 @@ describe('renderFile()', () => {
     assert.equal(file.aiCredits, 3);
     assert.deepEqual(file.warnings, []);
     assert.deepEqual(server.requests[0]!.body.response, { format: 'pdf', pdf: { title: 'Menu', dpi: 300 }, type: 'file' });
+  });
+
+  it('sends response.storage, and a failed upload shows up as a warning', async () => {
+    const { client } = makeClient();
+    const warning = 'response.storage: the files weren\'t saved to "Invoices bucket": Access Denied. They are still in JamFrame.';
+    server.on('POST', '/render', {
+      raw: png,
+      headers: {
+        'content-type': 'image/png',
+        'x-render-id': 'ren_10',
+        'x-render-warnings': JSON.stringify([warning]),
+      },
+    });
+    const file = await client.renderFile({ templateId: 't', response: { format: 'png', storage: { connection: 'sc_1', folder: '' } } });
+    assert.ok(file.data.equals(png));
+    assert.deepEqual(file.warnings, [warning]);
+    assert.deepEqual(server.requests[0]!.body.response, { format: 'png', storage: { connection: 'sc_1', folder: '' }, type: 'file' });
   });
 
   it('gives a null file name when there is no Content-Disposition', async () => {

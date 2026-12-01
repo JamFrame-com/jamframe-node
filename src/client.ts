@@ -45,6 +45,7 @@ import type {
   SocialPostCreated,
   SocialPostInput,
   SocialPostPage,
+  StorageConnection,
   SucceededDesignGenerateJob,
   SucceededRenderJob,
   TranscribeInput,
@@ -91,7 +92,7 @@ export type RenderParams = Omit<RenderRequest, 'async'>;
 /**
  * A render request for `renderFile()`: one image or a PDF, answered at once
  * as the file. `response.type` is set to `file`; the job-only fields, links
- * and `sizes` don't apply.
+ * and `sizes` don't apply. `response.storage` works.
  */
 export type RenderFileParams = Omit<RenderRequest, 'async' | 'webhookUrl' | 'tag' | 'expiresIn' | 'response'> & {
   response?: Omit<RenderOptions, 'type' | 'sizes'>;
@@ -121,6 +122,7 @@ export class Client extends BaseClient {
   readonly designJobs: DesignJobs;
   readonly renders: Renders;
   readonly renderJobs: RenderJobs;
+  readonly storageConnections: StorageConnections;
   readonly signedUrls: SignedUrls;
   readonly social: Social;
   readonly workflows: Workflows;
@@ -133,6 +135,7 @@ export class Client extends BaseClient {
     this.designJobs = new DesignJobs(this);
     this.renders = new Renders(this);
     this.renderJobs = new RenderJobs(this);
+    this.storageConnections = new StorageConnections(this);
     this.signedUrls = new SignedUrls(this);
     this.social = new Social(this);
     this.workflows = new Workflows(this);
@@ -181,6 +184,8 @@ export class Client extends BaseClient {
    * `X-Render-*` headers. Nothing is stored. A render that makes more than
    * one image is a `BadRequestError` (pick a page with `includePages`, or
    * render a PDF), and so are videos. Costs the same as `render()`.
+   * `response.storage` also saves the file to your own storage; a failed
+   * upload shows up only in `warnings`.
    *
    * ```ts
    * const file = await client.renderFile({ templateId, response: { format: 'pdf', name: 'invoice-1042' } });
@@ -517,6 +522,25 @@ export class RenderJobs extends Resource {
   async wait(id: string, options: WaitOptions & RequestOptions = {}): Promise<SucceededRenderJob> {
     const job = await poll(this.client, id, 'Render job', (requestOptions) => this.get(id, requestOptions), renderJobDone, options);
     return job as SucceededRenderJob;
+  }
+}
+
+/**
+ * Storage connections: your own S3 or R2 buckets, Azure Blob Storage
+ * containers and Google Drive folders, for `response.storage`. They are
+ * added on the app's Storage page; the API only reads them (no secrets).
+ */
+export class StorageConnections extends Resource {
+  /** `GET /storage-connections`: every storage connection in the workspace. */
+  async list(options?: RequestOptions): Promise<StorageConnection[]> {
+    return (await this.client.request<{ connections: StorageConnection[] }>('GET', '/storage-connections', { options })).data
+      .connections;
+  }
+
+  /** `GET /storage-connections/{id}`. */
+  async get(id: string, options?: RequestOptions): Promise<StorageConnection> {
+    return (await this.client.request<{ connection: StorageConnection }>('GET', `/storage-connections/${enc(id)}`, { options }))
+      .data.connection;
   }
 }
 

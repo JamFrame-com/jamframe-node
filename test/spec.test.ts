@@ -53,8 +53,9 @@ function at(pointer: string): Schema {
 const fieldsAt = (pointer: string) =>
   [...new Set(parts(at(pointer)).flatMap((p) => Object.keys(p.properties ?? {})))].sort();
 
+/** The enum's values, without `null` (the SDK type says `| null` for that). */
 function enumAt(pointer: string): string[] {
-  const values = parts(at(pointer)).flatMap((p) => p.enum ?? []);
+  const values = parts(at(pointer)).flatMap((p) => (p.enum ?? []).filter((v: unknown) => v !== null));
   assert.ok(values.length, `no enum at ${pointer}`);
   return [...new Set(values.map(String))].sort();
 }
@@ -83,7 +84,8 @@ describe('the SDK matches the API spec', () => {
       // requests
       ['RenderRequest', fieldsOf<T.RenderRequest>()(['templateId', 'modifications', 'response', 'async', 'webhookUrl', 'tag', 'expiresIn', 'translate', 'lang', 'translateNote', 'ai'])],
       ['RenderRequest.ai', fieldsOf<Opt<T.RenderRequest['ai']>>()(['onError'])],
-      ['RenderOptions', fieldsOf<T.RenderOptions>()(['type', 'format', 'scale', 'quality', 'includePages', 'size', 'sizes', 'subtitles', 'frameRate', 'length', 'from', 'to', 'splitPages', 'transition', 'name', 'pdf', 'cmyk', 'compress'])],
+      ['RenderOptions', fieldsOf<T.RenderOptions>()(['type', 'format', 'scale', 'quality', 'includePages', 'size', 'sizes', 'subtitles', 'frameRate', 'length', 'from', 'to', 'splitPages', 'transition', 'name', 'pdf', 'storage', 'cmyk', 'compress'])],
+      ['RenderOptions.storage', fieldsOf<T.StorageOptions>()(['connection', 'folder'])],
       ['RenderOptions.transition', fieldsOf<Exclude<Opt<T.RenderOptions['transition']>, string>>()(['type', 'duration'])],
       ['RenderOptions.pdf', fieldsOf<T.PdfOptions>()(['title', 'author', 'subject', 'keywords', 'dpi'])],
       ['SignedUrlRequest', fieldsOf<T.SignedUrlRequest>()(['templateId', 'modifications', 'response', 'expiresIn', 'cacheSeconds'])],
@@ -120,7 +122,11 @@ describe('the SDK matches the API spec', () => {
       ['DesignGenerateJob', fieldsOf<T.DesignGenerateJob>()(['jobId', 'status', 'design', 'message', 'changes', 'creditsCharged', 'mock', 'error', 'createdAt', 'finishedAt'])],
       ['DesignGenerateJob.design', fieldsOf<T.GeneratedDesign>()(['id', 'name', 'orientation', 'pages', 'animated', 'createdAt', 'updatedAt', 'parameters', 'sizes', 'editorUrl'])],
       ['DesignGenerateCallback', fieldsOf<T.DesignGenerateCallback>()(['event', 'job'])],
-      ['RenderResult', fieldsOf<T.RenderResult>()(['content', 'urls', 'expiresAt', 'permanentUrls', 'type', 'format', 'pages', 'credits', 'renderId', 'responseTime', 'duration', 'durations', 'name', 'subtitles', 'aiCredits'])],
+      ['RenderResult', fieldsOf<T.RenderResult>()(['content', 'urls', 'expiresAt', 'permanentUrls', 'type', 'format', 'pages', 'credits', 'renderId', 'responseTime', 'duration', 'durations', 'name', 'subtitles', 'aiCredits', 'storage'])],
+      ['StorageResult', fieldsOf<T.StorageResult>()(['connection', 'provider', 'status', 'files', 'error'])],
+      ['StorageResult.files', fieldsOf<T.StorageResult['files'][number]>()(['path', 'url'])],
+      ['StorageConnection', fieldsOf<T.StorageConnection>()(['id', 'name', 'provider', 'folder', 'bucket', 'region', 'accountId', 'jurisdiction', 'accessKeyId', 'secretTail', 'accountName', 'container', 'sasExpiresAt', 'googleAccount', 'createdAt', 'lastUsedAt'])],
+      ['StorageConnection.googleAccount', fieldsOf<Opt<T.StorageConnection['googleAccount']>>()(['id', 'email', 'status'])],
       ['SizedContent', fieldsOf<T.SizedContent>()(['size', 'name', 'width', 'height', 'pages', 'url', 'urls'])],
       ['RenderJob', fieldsOf<T.RenderJob>()(['id', 'status', 'progress', 'format', 'templateId', 'tag', 'createdAt', 'startedAt', 'finishedAt', 'result', 'error', 'warnings'])],
       ['RenderJobCallback', fieldsOf<T.RenderJobCallback>()(['event', 'job'])],
@@ -177,6 +183,10 @@ describe('the SDK matches the API spec', () => {
       ['RenderResult.format', membersOf<T.OutputFormat>()(['png', 'jpeg', 'webp', 'pdf', 'mp4', 'webm', 'gif'])],
       ['RenderOptions.cmyk.profile', membersOf<T.CmykProfile>()(['fogra39', 'fogra51', 'fogra52', 'fogra47', 'fogra29', 'fogra40', 'fogra45', 'ifra26', 'gracol2013', 'gracol2013-uncoated', 'swop2013', 'japan2011', 'gracol2006'])],
       ['RenderOptions.compress.preset', membersOf<Opt<Exclude<T.RenderOptions['compress'], boolean | undefined>['preset']>>()(['ebook', 'screen', 'printer', 'prepress'])],
+      ['StorageResult.provider', membersOf<Opt<T.StorageResult['provider']>>()(['s3', 'r2', 'azure', 'google_drive'])],
+      ['StorageResult.status', membersOf<T.StorageResult['status']>()(['succeeded', 'failed'])],
+      ['StorageConnection.provider', membersOf<T.StorageProvider>()(['s3', 'r2', 'azure', 'google_drive'])],
+      ['StorageConnection.jurisdiction', membersOf<Opt<T.StorageConnection['jurisdiction']>>()(['default', 'eu'])],
       ['RenderJob.status', membersOf<T.RenderJobStatus>()(['queued', 'running', 'succeeded', 'failed', 'canceled'])],
       ['RenderJobCallback.event', membersOf<T.RenderJobCallback['event']>()(['render.completed', 'render.failed', 'render.canceled'])],
       ['RenderItem.source', membersOf<T.RenderItem['source']>()(['api', 'editor', 'signed-url', 'dynamic-url', 'form', 'workflow', 'shopify', 'webflow'])],
@@ -237,6 +247,8 @@ describe('the SDK matches the API spec', () => {
       'GET /render-jobs': (c) => c.renderJobs.list(),
       'GET /render-jobs/{id}': (c) => c.renderJobs.get('j'),
       'POST /render-jobs/{id}/cancel': (c) => c.renderJobs.cancel('j'),
+      'GET /storage-connections': (c) => c.storageConnections.list(),
+      'GET /storage-connections/{id}': (c) => c.storageConnections.get('s'),
       'GET /renders': (c) => c.renders.list(),
       'GET /renders/{id}': (c) => c.renders.get('r'),
       'DELETE /renders/{id}/files': (c) => c.renders.deleteFiles('r'),
