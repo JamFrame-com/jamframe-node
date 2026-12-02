@@ -94,9 +94,19 @@ export type TemplateParameterType =
   | 'qr'
   | 'shape'
   | 'video'
+  | 'table'
   | 'audio'
   | 'subtitles'
   | 'variable';
+
+/** A table parameter's column: its `key` is what the table's rows take. */
+export interface TableColumnInfo {
+  key: string;
+  /** The heading row's text. */
+  title: string;
+  /** Cells that take an image URL (`image`) or the value of a QR code (`qr`). Absent: text. */
+  type?: 'image' | 'qr';
+}
 
 /** One key a render's `modifications` can set. */
 export interface TemplateParameter {
@@ -111,6 +121,10 @@ export interface TemplateParameter {
    * to change it, or a plain value to skip the AI.
    */
   prompt?: string;
+  /** Tables: the columns, in order. */
+  columns?: TableColumnInfo[];
+  /** Tables: the sample rows, as a request sends them (`_row` and `_indent` where set). */
+  rows?: Record<string, string | number>[];
 }
 
 /** A Smart Resize size saved on the template. Pass `id` as `response.size`. */
@@ -221,15 +235,28 @@ export interface SubtitleCue {
   words?: { start: number; end: number }[];
 }
 
-/**
- * A value for one modification key (`null` clears it; cues only for
- * `subtitles`, which also takes SRT or WebVTT text, a file or recording URL,
- * or `"auto"`).
- */
-export type ModificationValue = string | number | boolean | null | SubtitleCue[];
+/** A table cell: numbers and true/false become text as sent; a missing key is an empty cell. */
+export type TableCellValue = string | number | boolean | null;
 
 /**
- * Keys: `title`, `page2@title`, `title.color`, `page2@title.color`,
+ * One row of a table: an object keyed by column, or its cells in column
+ * order. `_row: 'group'` makes a heading across the table (its first cell's
+ * text), `_row: 'subtotal'` a bold row with a line above, and `_indent`
+ * (1–3) moves its first cell in. A key set to `undefined` is left out.
+ */
+export type TableRow = { [column: string]: TableCellValue | undefined } | TableCellValue[];
+
+/**
+ * A value for one modification key (`null` clears it). Lists: rows for a
+ * table key (which also takes text, one row per line with cells split by
+ * `|`), cues for `subtitles` (which also takes SRT or WebVTT text, a file or
+ * recording URL, or `"auto"`).
+ */
+export type ModificationValue = string | number | boolean | null | SubtitleCue[] | TableRow[];
+
+/**
+ * Keys: `title`, `page2@title`, `title.color`, `page2@title.color`, a table's
+ * key (`items`: its rows) and its style (`items.stripeColor`),
  * `page.backgroundColor`, `audio`, `audio.volume`, `page2@audio`,
  * `subtitles` (`"auto"` makes them from the video's sound),
  * `subtitles.style.<field>`.

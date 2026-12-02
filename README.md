@@ -103,7 +103,8 @@ Modification keys: `title` sets every layer with that key and every
 `{{title}}` placeholder; `page2@title` only on page 2; `title.color` (also
 `.fontSize`, `.hidden`, `.fill`, `.opacity`, …) overrides a style; `audio`,
 `audio.volume`, `subtitles` and `subtitles.style.<field>` change a video's
-sound and subtitles. Keys that match nothing come back in `warnings`.
+sound and subtitles; a table's key takes its rows (see "Tables"). Keys that
+match nothing come back in `warnings`.
 
 ```ts
 // A carousel: one URL per page.
@@ -149,6 +150,35 @@ says until when).
 converts the colours to CMYK for print, and `response.compress` (`true`, or
 `{ preset: 'printer' }`) makes the file smaller. Their options and output may
 still change.
+
+### Tables
+
+A table's key takes its rows: a list of objects keyed by column, or text with
+one row per line and cells split by `|`. `GET /designs/{id}` lists a table as
+a parameter of type `table`, with its `columns` and sample `rows`. A table can
+add pages for long lists, and its columns can work values out with formulas,
+like the library invoices' amounts from `qty * rate`.
+
+```ts
+// A library invoice: the items go into its table; it adds pages when they don't fit.
+await client.render({
+  templateId: 'doc-invoice',
+  modifications: {
+    client: 'Corner Café',
+    currency: 'EUR',
+    items: [
+      { description: 'Menu board redesign', qty: 1, rate: 450 },
+      { _row: 'group', description: 'Photos' },
+      { description: 'Retouching', _indent: 1, qty: 30, rate: 8 },
+    ],
+    total: '€690.00',
+  },
+  response: { format: 'pdf' },
+});
+```
+
+`_row: 'group'` makes a heading across the table, `_row: 'subtotal'` a bold
+row with a line above, and `_indent` (1 to 3) moves a row in. At most 500 rows.
 
 ### The file itself
 

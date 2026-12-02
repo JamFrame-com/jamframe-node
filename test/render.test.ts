@@ -89,6 +89,21 @@ describe('render()', () => {
     assert.deepEqual(server.requests[0]!.body.modifications.subtitles[0].words, [{ start: 0, end: 0.5 }, { start: 0.6, end: 1.2 }]);
   });
 
+  it("sends a table's rows as given: objects, cells in column order, or text", async () => {
+    const { client } = makeClient();
+    server.on('POST', '/render', { body: { data: { ...renderResult, format: 'pdf' } } });
+    const items = [
+      { description: 'Menu board redesign', qty: 1, rate: 450 },
+      { _row: 'group', description: 'Photos' },
+      { description: 'Retouching', _indent: 1, qty: 30, rate: 8 },
+      ['Rush fee', 1, 150, null],
+    ];
+    await client.render({ templateId: 'doc-invoice', modifications: { items, currency: 'EUR', 'items.stripeColor': '#f3f4f6' }, response: { format: 'pdf' } });
+    assert.deepEqual(server.requests[0]!.body.modifications, { items, currency: 'EUR', 'items.stripeColor': '#f3f4f6' });
+    await client.render({ templateId: 'doc-invoice', modifications: { items: 'Menu board redesign | 1 | 450\n# Photos' } });
+    assert.equal(server.requests[1]!.body.modifications.items, 'Menu board redesign | 1 | 450\n# Photos');
+  });
+
   it("sends response.storage and reads the answer's storage", async () => {
     const { client } = makeClient();
     const storage: StorageResult = {
