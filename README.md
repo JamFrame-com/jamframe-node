@@ -103,8 +103,9 @@ Modification keys: `title` sets every layer with that key and every
 `{{title}}` placeholder; `page2@title` only on page 2; `title.color` (also
 `.fontSize`, `.hidden`, `.fill`, `.opacity`, …) overrides a style; `audio`,
 `audio.volume`, `subtitles` and `subtitles.style.<field>` change a video's
-sound and subtitles; a table's key takes its rows (see "Tables"). Keys that
-match nothing come back in `warnings`.
+sound and subtitles; `voiceover`, `voiceover.voice` and `voiceover.speed`
+change what its voiceover says and how; a table's key takes its rows (see
+"Tables"). Keys that match nothing come back in `warnings`.
 
 ```ts
 // A carousel: one URL per page.
@@ -211,6 +212,10 @@ const video = await client.render(
 );
 video.data.content;  // the MP4 URL
 video.data.duration; // seconds
+
+// A template's voiceover script says this render's values ({{price}}), in
+// another voice here. 'voiceover' sends new words: a paragraph per page.
+await client.render({ templateId, modifications: { price: '$29', 'voiceover.voice': 'Puck' }, response: { format: 'mp4' } });
 
 // Also 'webm' and 'gif'. Optional: frameRate, quality, length, from / to,
 // splitPages (one video per page: content is a list, durations each length)

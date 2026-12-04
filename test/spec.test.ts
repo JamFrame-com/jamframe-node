@@ -191,7 +191,7 @@ describe('the SDK matches the API spec', () => {
       ['RenderJob.status', membersOf<T.RenderJobStatus>()(['queued', 'running', 'succeeded', 'failed', 'canceled'])],
       ['RenderJobCallback.event', membersOf<T.RenderJobCallback['event']>()(['render.completed', 'render.failed', 'render.canceled'])],
       ['RenderItem.source', membersOf<T.RenderItem['source']>()(['api', 'editor', 'signed-url', 'dynamic-url', 'form', 'workflow', 'shopify', 'webflow'])],
-      ['TemplateParameter.type', membersOf<T.TemplateParameterType>()(['text', 'image', 'qr', 'shape', 'video', 'table', 'audio', 'subtitles', 'variable'])],
+      ['TemplateParameter.type', membersOf<T.TemplateParameterType>()(['text', 'image', 'qr', 'shape', 'video', 'table', 'audio', 'subtitles', 'variable', 'voiceover'])],
       ['TemplateParameter.columns.type', membersOf<NonNullable<T.TableColumnInfo['type']>>()(['image', 'qr'])],
       ['DesignGenerateJob.status', membersOf<T.DesignGenerateJob['status']>()(['running', 'succeeded', 'failed'])],
       ['SocialPost.status', membersOf<T.SocialPostStatus>()(['draft', 'scheduled', 'queued', 'rendering', 'publishing', 'published', 'partial', 'failed', 'canceled'])],

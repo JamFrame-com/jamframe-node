@@ -97,7 +97,8 @@ export type TemplateParameterType =
   | 'table'
   | 'audio'
   | 'subtitles'
-  | 'variable';
+  | 'variable'
+  | 'voiceover';
 
 /** A table parameter's column: its `key` is what the table's rows take. */
 export interface TableColumnInfo {
