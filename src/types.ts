@@ -876,6 +876,8 @@ export interface SocialPostTarget {
   attempts: number;
   nextAttemptAt?: string | null;
   publishedAt?: string | null;
+  /** Posting credits this account's post spent; null before it goes out, or when they were given back (it failed or was canceled). */
+  credits?: number | null;
 }
 
 export type SocialPostStatus =
@@ -919,6 +921,8 @@ export interface SocialTargetIssues {
   accountId: string;
   platform: SocialPlatform;
   accountName: string;
+  /** Posting credits this account's post will spend. */
+  credits: number;
   errors: SocialIssue[];
   warnings: SocialIssue[];
 }
