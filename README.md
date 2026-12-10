@@ -104,8 +104,10 @@ Modification keys: `title` sets every layer with that key and every
 `.fontSize`, `.hidden`, `.fill`, `.opacity`, …) overrides a style; `audio`,
 `audio.volume`, `subtitles` and `subtitles.style.<field>` change a video's
 sound and subtitles; `voiceover`, `voiceover.voice` and `voiceover.speed`
-change what its voiceover says and how; a table's key takes its rows (see
-"Tables"). Keys that match nothing come back in `warnings`.
+change what its voiceover says and how; a table's key takes its rows and a
+repeating group's key its items (see "Tables"); `photo.autoCrop: true` crops
+this render's picture around its faces and main subject (free). Keys that
+match nothing come back in `warnings`.
 
 ```ts
 // A carousel: one URL per page.
@@ -180,6 +182,24 @@ await client.render({
 
 `_row: 'group'` makes a heading across the table, `_row: 'subtotal'` a bold
 row with a line above, and `_indent` (1 to 3) moves a row in. At most 500 rows.
+
+A repeating group (a product card, a team member, an address label) draws its
+layers once per item. Its key takes the items like a table's key takes rows,
+an object per item keyed by field (`{{ row.name }}` in the group's texts).
+`GET /designs/{id}` lists it as a `table` parameter with `repeat: true`.
+
+```ts
+await client.render({
+  templateId,
+  modifications: {
+    products: [
+      { name: 'Boston fern', price: 12, photo: 'https://example.com/fern.jpg' },
+      { name: 'Snake plant', price: 18, photo: 'https://example.com/snake.jpg' },
+    ],
+    'photo.autoCrop': true,
+  },
+});
+```
 
 ### The file itself
 
@@ -379,7 +399,7 @@ const { post, checks } = await client.social.posts.create({
   caption: 'Spring sale starts today #sale',
   scheduledAt: '2026-11-10T09:00',
   timezone: 'Europe/Paris',
-  // options: { pinterest: { boardId, link }, tiktok: { draft: true }, buffer: { mode: 'next' } }
+  // options: { pinterest: { boardId, link }, threads: { replyControl: 'followers_only' }, tiktok: { draft: true }, buffer: { mode: 'next' } }
 });
 
 const latest = await client.social.posts.get(post.id);

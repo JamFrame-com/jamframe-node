@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.7
+
+- Threads: `SocialPlatform` has `threads` (a Threads profile), with its
+  options (`ThreadsPostOptions`: `altText`, `replyControl`, `topicTag`,
+  `aiGenerated`) and its own caption in `captions.threads`.
+- Repeating groups: `TemplateParameter.repeat` is `true` for a repeating
+  group, listed as a `table` parameter whose `columns` are its fields. Its key
+  takes a list of items, an object per item keyed by field.
+- `photo.autoCrop` (any image key): `true` crops this render's picture around
+  its faces and main subject. Documented in the README and the
+  `Modifications` type.
+
 ## 0.1.6
 
 - Posting credits: `SocialPostTarget.credits` is what each account's post

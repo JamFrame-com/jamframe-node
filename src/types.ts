@@ -124,8 +124,13 @@ export interface TemplateParameter {
   prompt?: string;
   /** Tables: the columns, in order. */
   columns?: TableColumnInfo[];
-  /** Tables: the sample rows, as a request sends them (`_row` and `_indent` where set). */
+  /** Tables: the sample rows, as a request sends them (`_row` and `_indent` where set). A repeating group's sample items. */
   rows?: Record<string, string | number>[];
+  /**
+   * A repeating group, listed as a `table`: it draws its layers once per item
+   * of the list (`columns` are its fields). Absent for a table.
+   */
+  repeat?: boolean;
 }
 
 /** A Smart Resize size saved on the template. Pass `id` as `response.size`. */
@@ -250,14 +255,17 @@ export type TableRow = { [column: string]: TableCellValue | undefined } | TableC
 /**
  * A value for one modification key (`null` clears it). Lists: rows for a
  * table key (which also takes text, one row per line with cells split by
- * `|`), cues for `subtitles` (which also takes SRT or WebVTT text, a file or
- * recording URL, or `"auto"`).
+ * `|`), items for a repeating group's key (objects keyed by field), cues for
+ * `subtitles` (which also takes SRT or WebVTT text, a file or recording URL,
+ * or `"auto"`).
  */
 export type ModificationValue = string | number | boolean | null | SubtitleCue[] | TableRow[];
 
 /**
  * Keys: `title`, `page2@title`, `title.color`, `page2@title.color`, a table's
- * key (`items`: its rows) and its style (`items.stripeColor`),
+ * key (`items`: its rows) and its style (`items.stripeColor`), a repeating
+ * group's key (its items), an image's `photo.autoCrop` (`true`: crop this
+ * render's picture around its faces and main subject),
  * `page.backgroundColor`, `audio`, `audio.volume`, `page2@audio`,
  * `subtitles` (`"auto"` makes them from the video's sound),
  * `subtitles.style.<field>`.
@@ -705,8 +713,9 @@ export interface SignedUrlKeyRotation {
 
 /**
  * `linkedin` is a profile, `linkedin_page` a company page, `facebook` a Page,
- * `pinterest` posts Pins to a board, `buffer` is a channel of a connected
- * Buffer account (the post goes into its Buffer queue).
+ * `pinterest` posts Pins to a board, `threads` is a Threads profile, `buffer`
+ * is a channel of a connected Buffer account (the post goes into its Buffer
+ * queue).
  */
 export type SocialPlatform =
   | 'instagram'
@@ -718,6 +727,7 @@ export type SocialPlatform =
   | 'youtube'
   | 'pinterest'
   | 'bluesky'
+  | 'threads'
   | 'buffer';
 
 export interface SocialAccount {
@@ -784,6 +794,21 @@ export interface BlueskyPostOptions {
   altText?: string;
 }
 
+/**
+ * Captions are limited to 500 characters and 5 different links; one image or
+ * video, or a carousel of 2 to 20 (images and videos mixed).
+ */
+export interface ThreadsPostOptions {
+  /** Alt text for the images or the video (1,000 characters). */
+  altText?: string;
+  /** Who can reply (default: everyone). */
+  replyControl?: 'everyone' | 'accounts_you_follow' | 'followers_only' | 'mentioned_only';
+  /** The post's one topic, without # (no "." or "&", 50 characters). Default: the caption's first #tag. */
+  topicTag?: string;
+  /** Labels the post as made with AI. */
+  aiGenerated?: boolean;
+}
+
 export interface BufferPostOptions {
   /** `queue` (default): the next free slot; `next`: first in the queue; `now`: at once; `draft`: a Buffer draft. */
   mode?: 'queue' | 'next' | 'now' | 'draft';
@@ -809,6 +834,7 @@ export interface SocialPostOptions {
   youtube?: YouTubePostOptions;
   pinterest?: PinterestPostOptions;
   bluesky?: BlueskyPostOptions;
+  threads?: ThreadsPostOptions;
   buffer?: BufferPostOptions;
 }
 
