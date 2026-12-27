@@ -511,7 +511,10 @@ export interface StorageResult {
 /** What `render()` returns: the API's 200 body, with `warnings` always present. */
 export interface RenderOutput {
   data: RenderResult;
-  /** Non-fatal problems such as modification keys that matched nothing. */
+  /**
+   * Non-fatal problems, such as modification keys that matched nothing or a
+   * value too long for its text box (with about how many characters fit).
+   */
   warnings: string[];
 }
 
@@ -743,11 +746,29 @@ export interface SocialAccount {
   /** Posting is simulated (development servers without platform keys). */
   sandbox: boolean;
   reconnectBy?: string | null;
+  /**
+   * Posts to it can have a first comment (`options.<platform>.firstComment`).
+   * Always `true` for LinkedIn; for a Facebook Page, `true` when it was
+   * connected with permission to comment.
+   */
+  firstComment?: boolean;
   createdAt: string;
   lastPostedAt?: string | null;
 }
 
+export interface FacebookPostOptions {
+  /** Video title (255 characters). */
+  title?: string;
+  /**
+   * Posted as the Page's comment right after the post (1,250 characters).
+   * Only for Pages whose account has `firstComment: true`. If it can't be
+   * posted, the post still goes out, with a warning.
+   */
+  firstComment?: string;
+}
+
 export interface LinkedInPostOptions {
+  /** Posted as a comment right after the post (1,250 characters). */
   firstComment?: string;
   documentTitle?: string;
   visibility?: 'PUBLIC' | 'CONNECTIONS';
@@ -826,7 +847,7 @@ export interface BufferPostOptions {
 
 export interface SocialPostOptions {
   instagram?: { shareToFeed?: boolean };
-  facebook?: { title?: string };
+  facebook?: FacebookPostOptions;
   linkedin?: LinkedInPostOptions;
   linkedin_page?: LinkedInPostOptions;
   x?: Record<string, never>;

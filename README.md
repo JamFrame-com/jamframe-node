@@ -109,6 +109,11 @@ repeating group's key its items (see "Tables"); `photo.autoCrop: true` crops
 this render's picture around its faces and main subject (free). Keys that
 match nothing come back in `warnings`.
 
+A value too long for its text box is also in `warnings`, with about how many
+characters fit. With `title.shrinkToFit: true` the text shrinks to its
+`title.minFontSize`, and below that, down to 12 px, if it would still be cut
+off.
+
 ```ts
 // A carousel: one URL per page.
 const carousel = await client.render({
@@ -409,6 +414,26 @@ await client.social.posts.cancel(post.id);
 await client.social.posts.retry(post.id); // or { targetId } for one account
 for await (const p of client.social.posts.iterate({ status: 'attention' })) console.log(p.id);
 ```
+
+A first comment goes up right after the post, for example with a link. LinkedIn
+accounts can always have one. A Facebook Page can only when its account's
+`firstComment` is `true` (it was connected with permission to comment), so
+check that first:
+
+```ts
+const page = accounts.find((a) => a.platform === 'facebook' && a.firstComment);
+if (page) {
+  await client.social.posts.create({
+    renderId,
+    accounts: [page.id],
+    caption: 'Spring sale starts today',
+    options: { facebook: { firstComment: 'Shop the sale: https://example.com/sale' } }, // or linkedin, linkedin_page
+  });
+}
+```
+
+If the comment can't be posted, the post still goes out, with a warning in
+`targets[].warnings`.
 
 If any account can't take the post, nothing is created and a
 `BadRequestError` lists every problem in `err.detail.targets`.
