@@ -366,8 +366,9 @@ await client.signedUrls.rotateKey(); // every signed URL made so far stops worki
 ## Workflows
 
 Workflows render a template for each row of a Google Sheet, a CSV or XLSX
-file, an Airtable table or a webhook, and deliver the files. Build them in
-the app (or with `workflows.create()`), then run them from code.
+file, an Airtable table, a Notion database or a webhook, and deliver the
+files. Build them in the app (or with `workflows.create()`), then run them
+from code.
 
 ```ts
 const workflows = await client.workflows.list();
