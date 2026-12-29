@@ -84,6 +84,27 @@ describe('designs', () => {
     assert.equal(last().query.get('limit'), '50');
   });
 
+  it('lists and iterates one folder', async () => {
+    const folder = { id: 'fld_1', name: 'Sunny Bakery' };
+    server.on('GET', '/designs', (req) => {
+      const p = req.query.get('cursor') === null ? page([{ ...design, id: 'a', folder }], 'a') : page([{ ...design, id: 'b', folder }]);
+      return { body: { designs: p.items, pagination: p.pagination } };
+    });
+    const first = await client.designs.list({ folder: 'Sunny Bakery', q: 'poster' });
+    assert.deepEqual(first.designs[0]!.folder, folder);
+    assert.deepEqual([...last().query.entries()], [['q', 'poster'], ['folder', 'Sunny Bakery']]);
+    const ids: string[] = [];
+    for await (const d of client.designs.iterate({ folder: 'fld_1' })) ids.push(d.id);
+    assert.deepEqual(ids, ['a', 'b']);
+    assert.deepEqual(server.requests.slice(1).map((r) => [r.query.get('folder'), r.query.get('cursor')]), [['fld_1', null], ['fld_1', 'a']]);
+  });
+
+  it('a folder that does not exist is a NotFoundError with the API message', async () => {
+    const message = 'No folder "Bakery" in this workspace. Its folders: "Sunny Bakery".';
+    server.on('GET', '/designs', { status: 404, body: { error: 'NOT_FOUND', message } });
+    await assert.rejects(client.designs.list({ folder: 'Bakery' }), (err) => err instanceof NotFoundError && err.message.includes(message));
+  });
+
   it('omits unset query parameters', async () => {
     server.on('GET', '/designs', { body: { designs: [], pagination: { nextCursor: null, hasMore: false } } });
     await client.designs.list();

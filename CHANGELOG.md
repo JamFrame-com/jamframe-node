@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.9
+
+- Folders: `designs.list` and `designs.iterate` take `folder`, the name
+  (ignoring case) or id of a folder on the app's Templates page, and return
+  only the templates in it. It works with your own templates, not with
+  `source: 'library'`. A folder that doesn't exist is a `NotFoundError`, whose
+  message names your folders.
+- `Design.folder` (`DesignFolder`: `id`, `name`) is the folder a template is
+  in, or `null`. `designs.list`, `iterate` and `get` have it; webhook events
+  leave it out.
+
 ## 0.1.8
 
 - Facebook first comment: `options.facebook.firstComment`

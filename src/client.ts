@@ -361,11 +361,12 @@ function uploadForm(file: FileInput, filename: string | undefined, fields: Recor
 export class Designs extends Resource {
   /**
    * `GET /designs`: one page, newest first. `source: 'library'` lists the
-   * template library; `q` keeps the names containing it (ignoring case).
+   * template library; `q` keeps the names containing it (ignoring case);
+   * `folder` keeps one folder's, by its name or id.
    */
   async list(params: ListDesignsParams = {}, options?: RequestOptions): Promise<DesignPage> {
-    const { source, q, cursor, limit } = params;
-    return (await this.client.request<DesignPage>('GET', '/designs', { query: { source, q, cursor, limit }, options })).data;
+    const { source, q, folder, cursor, limit } = params;
+    return (await this.client.request<DesignPage>('GET', '/designs', { query: { source, q, folder, cursor, limit }, options })).data;
   }
 
   /** Every design across pages: `for await (const d of client.designs.iterate({ source: 'library', q: 'reel' }))`. */

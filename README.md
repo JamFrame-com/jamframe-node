@@ -71,6 +71,9 @@ for await (const preset of client.designs.iterate({ source: 'library' })) consol
 const { designs: reels } = await client.designs.list({ source: 'library', q: 'reel' });
 reels.map((d) => `${d.name} · ${d.pages} page(s)${d.animated ? ' · video' : ''}`);
 
+// One folder of the app's Templates page, by its name (ignoring case) or id. Your own templates only.
+for await (const d of client.designs.iterate({ folder: 'Sunny Bakery' })) console.log(d.name, d.folder?.name);
+
 // What a template takes: parameters (keys for `modifications`), page count, saved sizes.
 const design = await client.designs.get('clx8m2k3p0002abcd1234efgh');
 design.parameters; // [{ key: 'title', type: 'text', pages: [1, 2, 3], example: '…' }, …]

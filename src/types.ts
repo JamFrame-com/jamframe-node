@@ -72,6 +72,12 @@ export interface AuthResult {
 
 export type DesignSource = 'workspace' | 'library';
 
+/** A folder on the app's Templates page. */
+export interface DesignFolder {
+  id: string;
+  name: string;
+}
+
 /** A template summary. Also the `data` of `design.*` webhook events. */
 export interface Design {
   id: string;
@@ -86,6 +92,13 @@ export interface Design {
   animated: boolean;
   createdAt: string;
   updatedAt: string;
+  /**
+   * The folder it is in on the app's Templates page; `null` for none, and for
+   * library templates. Only `designs.list`, `iterate` and `get` have it:
+   * webhook events and other answers leave it out. Moving a template to
+   * another folder doesn't change `updatedAt` or send an event.
+   */
+  folder?: DesignFolder | null;
 }
 
 export type TemplateParameterType =
@@ -156,6 +169,13 @@ export interface ListDesignsParams extends PageParams {
   source?: DesignSource;
   /** Only designs whose name contains this text, ignoring case (at most 100 characters). */
   q?: string;
+  /**
+   * Only designs in this folder of the app's Templates page: its name
+   * (ignoring case) or its id. Works only with the workspace's own designs
+   * (`source: 'library'` is a `400`). A folder that doesn't exist is a
+   * `NotFoundError`, whose message names the workspace's folders.
+   */
+  folder?: string;
 }
 
 /** `POST /designs/generate`: what the design agent should make. */
