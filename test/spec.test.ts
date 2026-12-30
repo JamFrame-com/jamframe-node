@@ -87,7 +87,7 @@ describe('the SDK matches the API spec', () => {
       ['RenderOptions', fieldsOf<T.RenderOptions>()(['type', 'format', 'scale', 'quality', 'includePages', 'size', 'sizes', 'subtitles', 'frameRate', 'length', 'from', 'to', 'splitPages', 'transition', 'name', 'pdf', 'storage', 'cmyk', 'compress'])],
       ['RenderOptions.storage', fieldsOf<T.StorageOptions>()(['connection', 'folder'])],
       ['RenderOptions.transition', fieldsOf<Exclude<Opt<T.RenderOptions['transition']>, string>>()(['type', 'duration'])],
-      ['RenderOptions.pdf', fieldsOf<T.PdfOptions>()(['title', 'author', 'subject', 'keywords', 'dpi', 'bleed', 'cropMarks'])],
+      ['RenderOptions.pdf', fieldsOf<T.PdfOptions>()(['title', 'author', 'subject', 'keywords', 'dpi', 'bleed', 'cropMarks', 'outlineText'])],
       ['SignedUrlRequest', fieldsOf<T.SignedUrlRequest>()(['templateId', 'modifications', 'response', 'expiresIn', 'cacheSeconds'])],
       ['SignedUrlRequest.response', fieldsOf<Opt<T.SignedUrlRequest['response']>>()(['format', 'scale', 'quality', 'includePages', 'size'])],
       ['SocialPostInput', fieldsOf<T.SocialPostInput>()(['templateId', 'modifications', 'response', 'renderId', 'mediaUrls', 'accounts', 'caption', 'captions', 'options', 'scheduledAt', 'timezone', 'draft'])],

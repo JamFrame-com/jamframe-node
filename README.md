@@ -198,6 +198,8 @@ await client.render({
 
 // For a print shop: 3 mm of bleed past the cut on every side, and marks that show where to cut.
 await client.render({ templateId, response: { format: 'pdf', pdf: { dpi: 300, bleed: '3mm', cropMarks: true } } });
+// It wants no fonts in the file? Draw the text as shapes (it can't be selected or searched any more).
+await client.render({ templateId, response: { format: 'pdf', pdf: { bleed: '3mm', outlineText: true } } });
 
 // Translate every text layer with AI (AI credits; cached per text and language).
 await client.render({ templateId, translate: true, lang: 'es', translateNote: 'real estate listing', ai: { onError: 'fallback' } });

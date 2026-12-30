@@ -334,7 +334,7 @@ export type TransitionType =
   | 'spin'
   | 'flip';
 
-/** PDF only: the document information PDF readers show, the paper size, and the bleed and crop marks a print shop asks for. */
+/** PDF only: the document information PDF readers show, the paper size, and what a print shop asks for: bleed, crop marks, text as outlines. */
 export interface PdfOptions {
   title?: string;
   author?: string;
@@ -354,6 +354,11 @@ export interface PdfOptions {
   bleed?: string | number;
   /** Thin lines at the corners, outside the bleed, that show where to cut. */
   cropMarks?: boolean;
+  /**
+   * Draw the text as shapes (outlines), so that the file has no fonts. It looks
+   * the same, but the text can't be selected, searched or read aloud any more.
+   */
+  outlineText?: boolean;
 }
 
 /**
