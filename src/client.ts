@@ -8,15 +8,21 @@ import {
 } from './errors.js';
 import type {
   AiStatus,
+  AssetUpdateInput,
   AuthResult,
   BackgroundRemoval,
+  BrandAsset,
+  BrandAssetPage,
+  ColorAssetInput,
   Design,
   DesignDetail,
   DesignGenerateAccepted,
   DesignGenerateJob,
   DesignGenerateRequest,
   DesignPage,
+  DesignPlace,
   FileInput,
+  ListAssetsParams,
   ListDesignsParams,
   ListRenderJobsParams,
   ListRendersParams,
@@ -45,11 +51,13 @@ import type {
   SocialPostCreated,
   SocialPostInput,
   SocialPostPage,
+  SocialPostUpdated,
   StorageConnection,
   SucceededDesignGenerateJob,
   SucceededRenderJob,
   TranscribeInput,
   Transcription,
+  UploadAssetInput,
   WebhookEventType,
   WebhookSubscription,
   WebhookSubscriptionInput,
@@ -120,6 +128,7 @@ const FINAL_RUN_STATUSES: ReadonlySet<string> = new Set(['succeeded', 'partial',
 export class Client extends BaseClient {
   readonly designs: Designs;
   readonly designJobs: DesignJobs;
+  readonly assets: Assets;
   readonly renders: Renders;
   readonly renderJobs: RenderJobs;
   readonly storageConnections: StorageConnections;
@@ -133,6 +142,7 @@ export class Client extends BaseClient {
     super(options);
     this.designs = new Designs(this);
     this.designJobs = new DesignJobs(this);
+    this.assets = new Assets(this);
     this.renders = new Renders(this);
     this.renderJobs = new RenderJobs(this);
     this.storageConnections = new StorageConnections(this);
@@ -380,6 +390,42 @@ export class Designs extends Resource {
   }
 
   /**
+   * `POST /designs/{id}/duplicate`: a copy of one of the workspace's
+   * templates, or of a library template to start from. Without `place` the
+   * copy of "Poster" is named "Poster (copy)" and goes in the same folder.
+   */
+  async duplicate(id: string, place: DesignPlace = {}, options?: RequestOptions): Promise<DesignDetail> {
+    const sent = Object.values(place).some((value) => value !== undefined);
+    return (
+      await this.client.request<{ design: DesignDetail }>('POST', `/designs/${enc(id)}/duplicate`, {
+        ...(sent ? { body: place } : {}),
+        idempotent: false,
+        options,
+      })
+    ).data.design;
+  }
+
+  /** `PATCH /designs/{id}`: a new name, another folder (`folder: null` for none), or both. What you leave out stays. */
+  async update(id: string, place: DesignPlace, options?: RequestOptions): Promise<DesignDetail> {
+    return (
+      await this.client.request<{ design: DesignDetail }>('PATCH', `/designs/${enc(id)}`, {
+        body: place,
+        idempotent: true,
+        options,
+      })
+    ).data.design;
+  }
+
+  /**
+   * `DELETE /designs/{id}`: deletes a template for good, with its version
+   * history, its public form and its dynamic URL. Renders it made stay.
+   * Workflows and scheduled posts that use it fail from then on.
+   */
+  async delete(id: string, options?: RequestOptions): Promise<void> {
+    await this.client.request<void>('DELETE', `/designs/${enc(id)}`, { options });
+  }
+
+  /**
    * `POST /designs/generate`: the design agent designs a new template from a
    * description and saves it in the workspace (brand kit applied, parameter
    * keys set). The API waits about 25 s; if the design takes longer, this
@@ -449,6 +495,61 @@ export class DesignJobs extends Resource {
       options,
     );
     return job as SucceededDesignGenerateJob;
+  }
+}
+
+/** The brand library: the workspace's logos, pictures, videos, audio, fonts and colors. */
+export class Assets extends Resource {
+  /** `GET /assets`: one page, newest first. */
+  async list(params: ListAssetsParams = {}, options?: RequestOptions): Promise<BrandAssetPage> {
+    const { kind, tag, q, cursor, limit } = params;
+    return (await this.client.request<BrandAssetPage>('GET', '/assets', { query: { kind, tag, q, cursor, limit }, options })).data;
+  }
+
+  /** Every asset across pages: `for await (const a of client.assets.iterate({ kind: 'image', tag: 'logo' }))`. */
+  iterate(params: Omit<ListAssetsParams, 'cursor'> = {}, options?: RequestOptions): AsyncGenerator<BrandAsset> {
+    return paginate((cursor) => this.list({ ...params, cursor }, options), (page) => page.assets);
+  }
+
+  /** `GET /assets/{id}`. */
+  async get(id: string, options?: RequestOptions): Promise<BrandAsset> {
+    return (await this.client.request<{ asset: BrandAsset }>('GET', `/assets/${enc(id)}`, { options })).data.asset;
+  }
+
+  /**
+   * `POST /assets/upload`: adds a file, from its public URL or uploaded. The
+   * answer's `url` is ready for an image, video or audio parameter, and a
+   * font's `family` for `<key>.fontFamily`. At most 120 uploads per 10
+   * minutes for each workspace.
+   */
+  async upload(input: UploadAssetInput, options?: RequestOptions): Promise<BrandAsset> {
+    const { url, file, filename, ...fields } = input as UploadAssetInput & { url?: string; file?: FileInput; filename?: string };
+    const spec = file !== undefined ? { form: uploadForm(file, filename, fields) } : { body: { url, ...fields } };
+    return (
+      await this.client.request<{ asset: BrandAsset }>('POST', '/assets/upload', { ...spec, idempotent: false, options })
+    ).data.asset;
+  }
+
+  /** `POST /assets/colors`: adds a named color. The editor offers it wherever a color is picked. */
+  async createColor(input: ColorAssetInput, options?: RequestOptions): Promise<BrandAsset> {
+    return (
+      await this.client.request<{ asset: BrandAsset }>('POST', '/assets/colors', { body: input, idempotent: false, options })
+    ).data.asset;
+  }
+
+  /** `PATCH /assets/{id}`: a new name, other tags (the whole list), or a color's `hex`. */
+  async update(id: string, input: AssetUpdateInput, options?: RequestOptions): Promise<BrandAsset> {
+    return (
+      await this.client.request<{ asset: BrandAsset }>('PATCH', `/assets/${enc(id)}`, { body: input, idempotent: true, options })
+    ).data.asset;
+  }
+
+  /**
+   * `DELETE /assets/{id}`: deletes the asset and its stored file for good.
+   * Templates that use the file show an empty place where it was.
+   */
+  async delete(id: string, options?: RequestOptions): Promise<void> {
+    await this.client.request<void>('DELETE', `/assets/${enc(id)}`, { options });
   }
 }
 
@@ -600,6 +701,19 @@ export class SocialPosts extends Resource {
   /** `GET /social/posts/{id}`: each account's status, permalink and error. */
   async get(id: string, options?: RequestOptions): Promise<SocialPost> {
     return (await this.client.request<{ post: SocialPost }>('GET', `/social/posts/${enc(id)}`, { options })).data.post;
+  }
+
+  /**
+   * `PATCH /social/posts/{id}`: changes a scheduled post or a draft. What you
+   * leave out stays; `accounts`, `captions` and `options` each replace the old
+   * ones. `scheduledAt: null` takes the time off, so a scheduled post goes out
+   * now. `modifications` need their `templateId` with them. A post that has
+   * started or ended is a `ConflictError`.
+   */
+  async update(id: string, input: SocialPostInput, options?: RequestOptions): Promise<SocialPostUpdated> {
+    return (
+      await this.client.request<SocialPostUpdated>('PATCH', `/social/posts/${enc(id)}`, { body: input, idempotent: false, options })
+    ).data;
   }
 
   /** `POST /social/posts/{id}/cancel`: cancels what hasn't gone out. */

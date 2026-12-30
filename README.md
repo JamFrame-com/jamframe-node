@@ -80,6 +80,24 @@ design.parameters; // [{ key: 'title', type: 'text', pages: [1, 2, 3], example: 
 design.sizes;      // [{ id: 'story', name: 'Story / Reel', width: 1080, height: 1920 }]
 ```
 
+### Copy, rename, move and delete
+
+```ts
+// A copy to work with, of your own template or of one from the library.
+const copy = await client.designs.duplicate(templateId, { name: 'Spring menu', folder: 'Sunny Bakery' });
+// Without a name, the copy of "Poster" is "Poster (copy)", in the same folder.
+await client.designs.duplicate(templateId);
+
+await client.designs.update(copy.id, { name: 'Summer menu' }); // the folder stays
+await client.designs.update(copy.id, { folder: null });        // out of its folder
+
+// For good: there is no undo. Workflows and scheduled posts that use it fail from then on.
+await client.designs.delete(copy.id);
+```
+
+A folder is one of the app's Templates page, by its name (ignoring case) or
+id. One that doesn't exist is a `NotFoundError`, whose message names yours.
+
 ### Design a template with AI
 
 ```ts
@@ -100,6 +118,32 @@ const done = await client.designJobs.wait(jobId);
 
 A failed generation throws `DesignJobFailedError` (`.code`, `.message`, `.job`).
 
+## Brand library
+
+Your logos, pictures, videos, audio, fonts and colors, as the editor shows
+them. These calls use no credits.
+
+```ts
+import { readFile } from 'node:fs/promises';
+
+// Add a file from your disk, or from a public URL.
+const logo = await client.assets.upload({ file: await readFile('logo.png'), filename: 'logo.png', name: 'Logo on white', tags: ['logo', 'acme.com'] });
+const font = await client.assets.upload({ url: 'https://example.com/brand/Acme-Bold.woff2', kind: 'font' });
+await client.assets.createColor({ hex: '#e11d48', name: 'Brand red', tags: ['acme.com'] });
+
+// An asset's `url` fills an image, video or audio parameter; a font's `family` works with `.fontFamily`.
+await client.render({ templateId, modifications: { logo: logo.url, 'title.fontFamily': font.family! } });
+
+// Find them by kind, tag or text.
+for await (const asset of client.assets.iterate({ kind: 'image', tag: 'logo' })) console.log(asset.name, asset.url);
+
+await client.assets.update(logo.id, { tags: ['logo', 'spring-2027'] }); // replaces the whole list
+await client.assets.delete(logo.id); // for good: templates that use it show an empty place
+```
+
+Images can be up to 10 MB (SVG 5 MB), videos 100 MB and 5 minutes, audio
+30 MB and fonts 2 MB. A workspace can upload 120 files per 10 minutes.
+
 ## Rendering
 
 Modification keys: `title` sets every layer with that key and every
@@ -111,6 +155,16 @@ change what its voiceover says and how; a table's key takes its rows and a
 repeating group's key its items (see "Tables"); `photo.autoCrop: true` crops
 this render's picture around its faces and main subject (free). Keys that
 match nothing come back in `warnings`.
+
+Text can have some of its words in another style, with HTML tags: `<b>`,
+`<i>`, `<u>`, `<s>`, and `<span style="…">` for a color, font or size. On a
+layer that already has styled words in the template, `**words**` gives them
+that style:
+
+```ts
+await client.render({ templateId, modifications: { headline: 'Save <b>50%</b> <span style="color: #e11d48">today</span>' } });
+await client.render({ templateId, modifications: { headline: 'Save **50%** today' } });
+```
 
 A value too long for its text box is also in `warnings`, with about how many
 characters fit. With `title.shrinkToFit: true` the text shrinks to its
@@ -141,6 +195,9 @@ await client.render({
   templateId,
   response: { format: 'pdf', name: 'Invoice 1042', pdf: { title: 'Invoice 1042', author: 'Acme Ltd', keywords: ['invoice'] } },
 });
+
+// For a print shop: 3 mm of bleed past the cut on every side, and marks that show where to cut.
+await client.render({ templateId, response: { format: 'pdf', pdf: { dpi: 300, bleed: '3mm', cropMarks: true } } });
 
 // Translate every text layer with AI (AI credits; cached per text and language).
 await client.render({ templateId, translate: true, lang: 'es', translateNote: 'real estate listing', ai: { onError: 'fallback' } });
@@ -414,6 +471,9 @@ const { post, checks } = await client.social.posts.create({
 const latest = await client.social.posts.get(post.id);
 latest.targets.map((t) => [t.platform, t.status, t.permalink]);
 
+// Change a scheduled post or a draft: what you leave out stays. `scheduledAt: null` posts it now.
+await client.social.posts.update(post.id, { scheduledAt: '2026-11-12T09:00', timezone: 'Europe/Paris' });
+
 await client.social.posts.cancel(post.id);
 await client.social.posts.retry(post.id); // or { targetId } for one account
 for await (const p of client.social.posts.iterate({ status: 'attention' })) console.log(p.id);
@@ -563,8 +623,9 @@ try {
   `maxRetryDelayMs` it throws the `RateLimitError` instead.
 - **5xx, network errors and timeouts** are retried only for idempotent
   calls: `GET`, `DELETE`, `POST /auth`, `POST /signed-urls` (signing stores
-  nothing) and workflow updates. Never for a render, an AI call, a social
-  post, a workflow run, a cancel or retry, a key rotation or a webhook
+  nothing), and workflow, template and brand library updates. Never for a
+  render, an AI call, a social post or a change to one, a copy, an upload, a
+  workflow run, a cancel or retry, a key rotation or a webhook
   change: a 502 may hide work that ran and was charged.
 - Backoff: 0.5 s, 1 s, 2 s … capped at 8 s, with jitter (50–100 % of the
   delay). `maxRetries` (default 2) counts retries after the first attempt.

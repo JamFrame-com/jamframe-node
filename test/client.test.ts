@@ -105,6 +105,31 @@ describe('designs', () => {
     await assert.rejects(client.designs.list({ folder: 'Bakery' }), (err) => err instanceof NotFoundError && err.message.includes(message));
   });
 
+  it('duplicates, with a name and folder or without a body', async () => {
+    server.on('POST', '/designs/tpl_1/duplicate', { status: 201, body: { design: { ...designDetail, id: 'tpl_2' } } });
+    const copy = await client.designs.duplicate('tpl_1', { name: 'Spring menu', folder: 'Sunny Bakery' });
+    assert.equal(copy.id, 'tpl_2');
+    assert.deepEqual(last().body, { name: 'Spring menu', folder: 'Sunny Bakery' });
+    // An empty object would be refused.
+    for (const place of [undefined, {}, { name: undefined }]) {
+      await client.designs.duplicate('tpl_1', place);
+      assert.equal(last().body || undefined, undefined);
+    }
+    await client.designs.duplicate('tpl_1', { folder: null });
+    assert.deepEqual(last().body, { folder: null });
+  });
+
+  it('renames, moves and deletes', async () => {
+    server.on('PATCH', '/designs/tpl_1', { body: { design: designDetail } });
+    assert.equal((await client.designs.update('tpl_1', { name: 'Summer menu' })).id, designDetail.id);
+    assert.deepEqual(last().body, { name: 'Summer menu' });
+    await client.designs.update('tpl_1', { folder: null });
+    assert.deepEqual(last().body, { folder: null });
+    server.on('DELETE', '/designs/tpl_1', { status: 204 });
+    assert.equal(await client.designs.delete('tpl_1'), undefined);
+    assert.equal(last().method, 'DELETE');
+  });
+
   it('omits unset query parameters', async () => {
     server.on('GET', '/designs', { body: { designs: [], pagination: { nextCursor: null, hasMore: false } } });
     await client.designs.list();
@@ -238,6 +263,16 @@ describe('social', () => {
     assert.equal(accounts[0]!.sandbox, true);
   });
 
+  it('changes a scheduled post, and takes its time off with null', async () => {
+    server.on('PATCH', '/social/posts/post_1', { body: { post, checks: [] } });
+    const { post: changed, checks } = await client.social.posts.update('post_1', { scheduledAt: '2026-11-12T09:00', timezone: 'Europe/Paris' });
+    assert.equal(changed.id, 'post_1');
+    assert.deepEqual(checks, []);
+    assert.deepEqual(last().body, { scheduledAt: '2026-11-12T09:00', timezone: 'Europe/Paris' });
+    await client.social.posts.update('post_1', { scheduledAt: null });
+    assert.deepEqual(last().body, { scheduledAt: null });
+  });
+
   it('creates, lists, gets, cancels and retries posts', async () => {
     server.on('POST', '/social/posts', { status: 201, body: { post, checks: [] } });
     const created = await client.social.posts.create({ renderId: 'ren_1', accounts: ['acc_1'], caption: 'Spring sale', scheduledAt: '2026-11-10T09:00', timezone: 'Europe/Paris' });
@@ -263,6 +298,51 @@ describe('social', () => {
     assert.deepEqual(last().body, { targetId: 'tgt_1' });
     await client.social.posts.retry('post_1');
     assert.deepEqual(last().body, {});
+  });
+});
+
+describe('brand library', () => {
+  const asset = { id: 'ast_1', kind: 'image', name: 'Logo', url: 'https://cdn.example.com/logo.png', mimeType: 'image/png', size: 10, createdAt: '', tags: ['logo'], meta: null };
+
+  it('lists with filters, and iterates across pages', async () => {
+    server.on('GET', '/assets', (req) => {
+      const p = req.query.get('cursor') === null ? page([asset], 'ast_1') : page([{ ...asset, id: 'ast_2' }]);
+      return { body: { assets: p.items, pagination: p.pagination } };
+    });
+    const first = await client.assets.list({ kind: 'image', tag: 'logo', q: 'white', limit: 1 });
+    assert.equal(first.assets[0]!.name, 'Logo');
+    assert.deepEqual([...last().query.entries()], [['kind', 'image'], ['tag', 'logo'], ['q', 'white'], ['limit', '1']]);
+    const ids: string[] = [];
+    for await (const a of client.assets.iterate({ tag: 'logo' })) ids.push(a.id);
+    assert.deepEqual(ids, ['ast_1', 'ast_2']);
+  });
+
+  it('uploads from a URL as JSON, and a file as multipart', async () => {
+    server.on('POST', '/assets/upload', { status: 201, body: { asset } });
+    assert.equal((await client.assets.upload({ url: 'https://example.com/logo.png', name: 'Logo', tags: ['logo', 'acme.com'] })).id, 'ast_1');
+    assert.deepEqual(last().body, { url: 'https://example.com/logo.png', name: 'Logo', tags: ['logo', 'acme.com'] });
+
+    await client.assets.upload({ file: Buffer.from('FONTDATA'), filename: 'acme.woff2', kind: 'font', family: 'Acme', weight: 700, tags: ['logo', 'acme.com'] });
+    const { headers, body } = last();
+    assert.match(String(headers['content-type']), /^multipart\/form-data; boundary=/);
+    assert.match(body, /name="file"; filename="acme.woff2"/);
+    assert.match(body, /FONTDATA/);
+    assert.match(body, /name="tags"\r\n\r\nlogo,acme\.com/);
+    assert.match(body, /name="weight"\r\n\r\n700/);
+  });
+
+  it('adds a color, gets, changes and deletes', async () => {
+    const color = { ...asset, kind: 'color', url: '#e11d48', hex: '#e11d48', mimeType: null, size: null };
+    server.on('POST', '/assets/colors', { status: 201, body: { asset: color } });
+    assert.equal((await client.assets.createColor({ hex: '#e11d48', name: 'Brand red' })).hex, '#e11d48');
+    assert.deepEqual(last().body, { hex: '#e11d48', name: 'Brand red' });
+    server.on('GET', '/assets/ast_1', { body: { asset } });
+    assert.equal((await client.assets.get('ast_1')).kind, 'image');
+    server.on('PATCH', '/assets/ast_1', { body: { asset: { ...asset, tags: [] } } });
+    assert.deepEqual((await client.assets.update('ast_1', { tags: [] })).tags, []);
+    assert.deepEqual(last().body, { tags: [] });
+    server.on('DELETE', '/assets/ast_1', { status: 204 });
+    assert.equal(await client.assets.delete('ast_1'), undefined);
   });
 });
 

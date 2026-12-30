@@ -94,11 +94,24 @@ export interface Design {
   updatedAt: string;
   /**
    * The folder it is in on the app's Templates page; `null` for none, and for
-   * library templates. Only `designs.list`, `iterate` and `get` have it:
-   * webhook events and other answers leave it out. Moving a template to
-   * another folder doesn't change `updatedAt` or send an event.
+   * library templates. The answers of `designs.list`, `iterate`, `get`,
+   * `update` and `duplicate` have it: webhook events and other answers leave
+   * it out. Moving a template to another folder doesn't change `updatedAt` or
+   * send an event.
    */
   folder?: DesignFolder | null;
+}
+
+/** A template's name and folder, for `designs.update` and `designs.duplicate`. */
+export interface DesignPlace {
+  /** 1 to 120 characters. */
+  name?: string;
+  /**
+   * A folder of the app's Templates page, by its name (ignoring case) or its
+   * id; `null` for no folder. A folder that doesn't exist is a
+   * `NotFoundError`, whose message names the workspace's folders.
+   */
+  folder?: string | null;
 }
 
 export type TemplateParameterType =
@@ -288,7 +301,9 @@ export type ModificationValue = string | number | boolean | null | SubtitleCue[]
  * render's picture around its faces and main subject),
  * `page.backgroundColor`, `audio`, `audio.volume`, `page2@audio`,
  * `subtitles` (`"auto"` makes them from the video's sound),
- * `subtitles.style.<field>`.
+ * `subtitles.style.<field>`. A text value can have styled words, with HTML
+ * tags (`Save <b>50%</b> today`) or, on a layer that has some in the
+ * template, `**words**`.
  */
 export type Modifications = Record<string, ModificationValue>;
 
@@ -319,7 +334,7 @@ export type TransitionType =
   | 'spin'
   | 'flip';
 
-/** PDF only: the document information PDF readers show, and the paper size. */
+/** PDF only: the document information PDF readers show, the paper size, and the bleed and crop marks a print shop asks for. */
 export interface PdfOptions {
   title?: string;
   author?: string;
@@ -331,6 +346,14 @@ export interface PdfOptions {
    * (default 96). A 2480×3508 design with `dpi: 300` prints as A4.
    */
   dpi?: number;
+  /**
+   * For a print shop: paper past the cut on every side, filled with the
+   * design's mirrored edges. A length with its unit (`'3mm'`, `'0.125in'`,
+   * `'9pt'`) or a number of the design's pixels, up to 1 inch.
+   */
+  bleed?: string | number;
+  /** Thin lines at the corners, outside the bleed, that show where to cut. */
+  cropMarks?: boolean;
 }
 
 /**
@@ -900,8 +923,12 @@ export interface SocialPostInput {
   caption?: string;
   captions?: Partial<Record<SocialPlatform, string>>;
   options?: SocialPostOptions;
-  /** ISO 8601; without an offset it is read in `timezone`. Omit to post now. */
-  scheduledAt?: string;
+  /**
+   * ISO 8601; without an offset it is read in `timezone`. Omit to post now.
+   * In `social.posts.update`, leaving it out keeps the post's time, and `null`
+   * takes the time off: a scheduled post then goes out now.
+   */
+  scheduledAt?: string | null;
   /** IANA time zone (default UTC). */
   timezone?: string;
   draft?: boolean;
@@ -999,6 +1026,9 @@ export interface SocialPostCreated {
   /** Accounts with warnings (and, for drafts, the errors to fix). */
   checks: SocialTargetIssues[];
 }
+
+/** What `social.posts.update` returns: the post after the change, and what to know about each account. */
+export type SocialPostUpdated = SocialPostCreated;
 
 export interface SocialPostPage {
   posts: SocialPost[];
@@ -1177,18 +1207,44 @@ export interface AiStatus {
   };
 }
 
-/** A file in the workspace's brand library. */
+export type BrandAssetKind = 'image' | 'video' | 'audio' | 'font' | 'color';
+
+/** A file or a color in the workspace's brand library. */
 export interface BrandAsset {
   id: string;
-  kind: 'image' | 'video' | 'audio' | 'font' | 'color';
+  kind: BrandAssetKind;
   name: string;
+  /** The file's address, ready for an image, video or audio parameter in `modifications`; for a color, its hex value. */
   url: string;
   mimeType?: string | null;
+  /** In bytes. */
   size?: number | null;
   createdAt?: string;
   tags: string[];
   /** `width`, `height` (images, videos), `duration` (videos, audio). */
   meta?: Record<string, unknown> | null;
+  /** Colors only: `#e11d48`. */
+  hex?: string;
+  /** Fonts only: the family name, for `<key>.fontFamily` in `modifications`. */
+  family?: string | null;
+  /** Fonts only. */
+  weight?: number | null;
+  /** Fonts only: `italic`, or `null` for upright. */
+  style?: string | null;
+}
+
+export interface BrandAssetPage {
+  assets: BrandAsset[];
+  pagination: Pagination;
+}
+
+export interface ListAssetsParams extends PageParams {
+  /** Only assets of this kind. */
+  kind?: BrandAssetKind;
+  /** Only assets with this tag. */
+  tag?: string;
+  /** Only assets whose name, font family, color or tags contain this text, ignoring case (at most 100 characters). */
+  q?: string;
 }
 
 /** A file to upload: a Blob or File, a Buffer, a Uint8Array or an ArrayBuffer. */
@@ -1196,6 +1252,46 @@ export type FileInput = Blob | ArrayBuffer | ArrayBufferView;
 
 /** A public URL, or a file to upload (with an optional file name). */
 export type MediaSource = { url: string; file?: never } | { file: FileInput; filename?: string; url?: never };
+
+/**
+ * `assets.upload`: a file for the brand library, by its public URL or to
+ * upload. Images (PNG, JPEG, GIF, WebP up to 10 MB, SVG up to 5 MB), videos
+ * (MP4, WebM up to 100 MB and 5 minutes), audio (MP3, M4A, WAV, Ogg up to
+ * 30 MB) and fonts (TTF, OTF, WOFF, WOFF2 up to 2 MB).
+ */
+export type UploadAssetInput = MediaSource & {
+  /** Refuse any other kind of file. */
+  kind?: Exclude<BrandAssetKind, 'color'>;
+  /** Its name in the library, up to 120 characters (default: the file name). */
+  name?: string;
+  /** Up to 20 labels to find it by, of letters, digits, spaces, `-`, `_` and `.`. */
+  tags?: string[];
+  /** Fonts: the family name (default: what the file says). */
+  family?: string;
+  /** Fonts: the weight, 1 to 1000 (default: what the file says). */
+  weight?: number;
+  /** Fonts: the style (default: what the file says). */
+  style?: 'normal' | 'italic';
+};
+
+/** `assets.createColor`. */
+export interface ColorAssetInput {
+  /** `#e11d48` or `#f00`. */
+  hex: string;
+  /** Up to 120 characters (default: its hex value). */
+  name?: string;
+  tags?: string[];
+}
+
+/** `assets.update`: what you send replaces the old value. */
+export interface AssetUpdateInput {
+  /** 1 to 120 characters. */
+  name?: string;
+  /** Replaces the whole list; `[]` removes them all. */
+  tags?: string[];
+  /** Colors only. Templates that already use the color keep the old one. */
+  hex?: string;
+}
 
 /** The picture (PNG, JPEG, GIF or WebP up to 10 MB). */
 export type RemoveBackgroundInput = MediaSource & {

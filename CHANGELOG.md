@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.10
+
+- Templates: `designs.duplicate` copies one of your templates or a library
+  template, `designs.update` renames it or moves it to another folder, and
+  `designs.delete` deletes it for good.
+- Brand library: `client.assets` lists, uploads (a file or a public URL),
+  changes and deletes your logos, pictures, videos, audio and fonts, and
+  `assets.createColor` adds a named color. `BrandAsset` has `hex` for colors,
+  and `family`, `weight` and `style` for fonts.
+- Social posts: `social.posts.update` changes a scheduled post or a draft: its
+  time, caption, accounts or picture. `SocialPostInput.scheduledAt` can be
+  `null`, which takes the time off.
+- PDFs for a print shop: `response.pdf` takes `bleed` (such as `'3mm'`) and
+  `cropMarks`.
+- Styled words: a text value can have HTML tags (`Save <b>50%</b> today`), or
+  `**words**` on a layer with styled words. It comes from the API; documented
+  in the README.
+
 ## 0.1.9
 
 - Folders: `designs.list` and `designs.iterate` take `folder`, the name
