@@ -429,7 +429,7 @@ export class Designs extends Resource {
    * `POST /designs/generate`: the design agent designs a new template from a
    * description and saves it in the workspace (brand kit applied, parameter
    * keys set). The API waits about 25 s; if the design takes longer, this
-   * method polls the job, so you always get the design. Costs 15 to 30 AI
+   * method polls the job, so you always get the design. Costs 10 to 30 AI
    * credits, refunded when it fails (`DesignJobFailedError`).
    */
   async generate(params: GenerateDesignParams, options: GenerateCallOptions = {}): Promise<SucceededDesignGenerateJob> {
