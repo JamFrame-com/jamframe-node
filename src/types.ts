@@ -307,8 +307,13 @@ export type ModificationValue = string | number | boolean | null | SubtitleCue[]
  */
 export type Modifications = Record<string, ModificationValue>;
 
-export type RenderFormat = 'png' | 'jpeg' | 'jpg' | 'webp' | 'pdf' | 'mp4' | 'webm' | 'gif';
-export type OutputFormat = 'png' | 'jpeg' | 'webp' | 'pdf' | 'mp4' | 'webm' | 'gif';
+/**
+ * `avif`: the smallest images at the same quality, for web pages (at most 20
+ * megapixels; social platforms don't take them). `mov` and `mkv` hold the same
+ * video as `mp4`.
+ */
+export type RenderFormat = 'png' | 'jpeg' | 'jpg' | 'webp' | 'avif' | 'pdf' | 'mp4' | 'mov' | 'mkv' | 'webm' | 'gif';
+export type OutputFormat = 'png' | 'jpeg' | 'webp' | 'avif' | 'pdf' | 'mp4' | 'mov' | 'mkv' | 'webm' | 'gif';
 
 /** A transition between pages of a video (`none`: hard cuts). */
 export type TransitionType =
@@ -390,7 +395,7 @@ export interface RenderOptions {
   format?: RenderFormat;
   /** 1 to 3: pixel density for images. */
   scale?: number;
-  /** 1 to 100, for jpeg, webp and videos (for gif: the number of colours). */
+  /** 1 to 100, for jpeg, webp, avif (default 60) and videos (for gif: the number of colours). */
   quality?: number;
   /** Pages to render, from 1 (all when omitted; at most 20 per request). */
   includePages?: number[];
@@ -399,9 +404,12 @@ export interface RenderOptions {
    * `instagram-story`, …), `"WIDTHxHEIGHT"` or `original`.
    */
   size?: string;
-  /** Smart Resize: several sizes in one sync call (not with size, a video, async, base64 or file). */
+  /**
+   * Smart Resize: 1 to 50 sizes in one sync call, at most 50 pages in all
+   * (pages × sizes). Not with size, a video, async, base64 or file.
+   */
   sizes?: string[];
-  /** `mp4` and `webm` only: also store the subtitles as an `.srt` or `.vtt` file. */
+  /** Videos except `gif`: also store the subtitles as an `.srt` or `.vtt` file. */
   subtitles?: 'srt' | 'vtt';
   /** Videos only: frames a second, 1 to 30 (default 30; `gif`: 15). */
   frameRate?: number;
@@ -573,7 +581,7 @@ export interface RenderOutput {
 export interface RenderFile {
   /** The file itself. */
   data: Buffer;
-  /** `image/png`, `image/jpeg`, `image/webp` or `application/pdf`. */
+  /** `image/png`, `image/jpeg`, `image/webp`, `image/avif` or `application/pdf`. */
   contentType: string;
   /** From `Content-Disposition`: `response.name` (cleaned) or the render id, with the extension. */
   fileName: string | null;
@@ -642,6 +650,8 @@ export interface RenderOutputFile {
   url: string;
   /** The page this file shows (a PDF's first page). */
   page: number | null;
+  /** Only for a render made with `response.sizes`: the size this file was made at, as the request named it. */
+  size?: string;
   expiresAt?: string;
   /** Paid plans, files kept longer than 8 days: a link that works for as long as the file is kept. */
   permanentUrl?: string;
@@ -734,7 +744,7 @@ export interface SignedUrlRequest {
   /** Up to 50 keys, values up to 2000 characters. */
   modifications?: Record<string, string | number | boolean | null>;
   response?: {
-    format?: 'png' | 'jpeg' | 'jpg' | 'webp' | 'pdf';
+    format?: 'png' | 'jpeg' | 'jpg' | 'webp' | 'avif' | 'pdf';
     scale?: number;
     quality?: number;
     includePages?: number[];
@@ -750,7 +760,7 @@ export interface SignedUrlResponse {
   data: {
     url: string;
     templateId: string;
-    format: 'png' | 'jpeg' | 'webp' | 'pdf';
+    format: 'png' | 'jpeg' | 'webp' | 'avif' | 'pdf';
     expiresAt: string;
   };
   warnings?: string[];

@@ -185,10 +185,13 @@ await client.render({ templateId: 'tool-quote-card-paper', response: { format: '
 
 // Smart Resize: one size …
 await client.render({ templateId, response: { format: 'png', size: 'story' } });
-// … or several in one call (content is one entry per size).
+// … or up to 50 in one call (content is one entry per size; a template with 5 pages takes 10 sizes).
 const sized = await client.render({ templateId, response: { format: 'png', sizes: ['original', 'story', '1200x630'] } });
 sized.data.content; // [{ size: 'original', width, height, url }, { size: 'story', … }, …]
 sized.data.urls;    // every file's link in one list
+
+// AVIF: the smallest images, for web pages (social platforms don't take them).
+await client.render({ templateId, response: { format: 'avif' } });
 
 // Name the files, and give a PDF its title, author and keywords.
 await client.render({
@@ -304,7 +307,7 @@ video.data.duration; // seconds
 // another voice here. 'voiceover' sends new words: a paragraph per page.
 await client.render({ templateId, modifications: { price: '$29', 'voiceover.voice': 'Puck' }, response: { format: 'mp4' } });
 
-// Also 'webm' and 'gif'. Optional: frameRate, quality, length, from / to,
+// Also 'mov' and 'mkv' (the same video in another kind of file), 'webm' and 'gif'. Optional: frameRate, quality, length, from / to,
 // splitPages (one video per page: content is a list, durations each length)
 // and transition (one transition between every page, or 'none').
 await client.render({ templateId, response: { format: 'gif', splitPages: true, length: 3, transition: 'fade' } });
