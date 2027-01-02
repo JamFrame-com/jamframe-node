@@ -130,6 +130,11 @@ info:
     the table. Only a table or a repeating group (and `subtitles`) takes a
     list.
 
+    A table can grow with its rows, keep a fixed area, or add pages
+    (Overflow in the editor). When a growing table has more rows than the
+    page holds, the layers under it are pushed off the page: the render
+    goes ahead, and `warnings` names them.
+
     A column may hold pictures (its cells take an image URL; `columns` in
     `GET /designs/{id}` gives it `"type": "image"`) or QR codes (its cells
     take the value to encode; `"type": "qr"`). A picture that can't be
